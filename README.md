@@ -41,8 +41,6 @@ The real app with drawn photos. The tests make these pictures.
 
 The plan, the choices behind it and what is missing are in [docs/PLAN.md](docs/PLAN.md).
 
-It follows [Tomato Gallery](https://github.com/t0ma5/tomato-gallery), a fork of Simple Gallery, and reuses parts of it.
-
 ## Licence
 
 [GPL-3.0](LICENSE). Parts of others in it:
