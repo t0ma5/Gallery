@@ -8,10 +8,14 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
+import android.view.Gravity
+import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.withTranslation
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.IdlingPolicies
 import java.io.File
@@ -132,12 +137,33 @@ abstract class ScreenTest {
 
     protected fun column(name: String, column: String) = media.rows.first { it[MediaColumns.DISPLAY_NAME] == name }[column]
 
-    protected fun picture(name: String) {
-        // Pictures are loaded in the background
-        repeat(10) {
-            rule.waitForIdle()
-            Thread.sleep(60)
+    // Pictures are loaded in the background
+    private fun settle() = repeat(10) {
+        rule.waitForIdle()
+        Thread.sleep(60)
+    }
+
+    // The whole screen, with menus and boxes where they are
+    protected fun screen(name: String) {
+        settle()
+        val file = File(System.getProperty("screenshots")!!, "readme/$name.png").apply { parentFile!!.mkdirs() }
+        rule.runOnUiThread {
+            val views = WindowInspector.getGlobalWindowViews().filter { it.width > 0 && it.height > 0 }
+            val image = Bitmap.createBitmap(views[0].width, views[0].height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image)
+            for (view in views) {
+                val window = view.layoutParams as WindowManager.LayoutParams
+                if (window.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0) canvas.drawColor(Color.argb((window.dimAmount * 255).toInt(), 0, 0, 0))
+                val place = Rect()
+                Gravity.apply(if (window.gravity == 0) Gravity.CENTER else window.gravity, view.width, view.height, Rect(0, 0, image.width, image.height), window.x, window.y, place)
+                canvas.withTranslation(place.left.toFloat(), place.top.toFloat()) { view.draw(this) }
+            }
+            file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    protected fun picture(name: String) {
+        settle()
         val file = File(System.getProperty("screenshots")!!, "$name.png").apply { parentFile!!.mkdirs() }
         rule.runOnUiThread {
             // The window in front, for example a menu

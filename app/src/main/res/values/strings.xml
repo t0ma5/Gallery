@@ -91,6 +91,14 @@
     <string name="not_now">Not now</string>
 
     <string name="folder_tiles">Folders as tiles</string>
+    <string name="folder_info">Shown on folders</string>
+    <string name="file_count">Number of files</string>
+    <string name="folder_size">Size of the folder</string>
+    <!-- For screen readers: name, number of files, size -->
+    <string name="folder_label">%1$s, %2$s, %3$s</string>
+    <string name="use_as_cover">Use as folder cover</string>
+    <string name="newest_as_cover">Use newest as cover</string>
+    <string name="cover_set">Now the cover of %s</string>
     <string name="pin">Pin to the top</string>
     <string name="unpin">Unpin</string>
     <string name="pinned">Pinned</string>

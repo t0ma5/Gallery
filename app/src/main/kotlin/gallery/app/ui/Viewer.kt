@@ -187,6 +187,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                             Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(listOf(photo), copy = false) }.takeIf { isOurs },
                             Choice(R.string.copy_to) { actions.ask = Ask.Move(listOf(photo), copy = true) }.takeIf { isOurs },
                             Choice(R.string.rename) { actions.ask = Ask.Rename(photo) }.takeIf { isOurs },
+                            Choice(R.string.use_as_cover) { actions.useAsCover(photo) }.takeIf { isOurs },
                             Choice(R.string.tags) { actions.ask = Ask.Tag(listOf(photo)) }.takeIf { isOurs },
                             Choice(R.string.share_clean, divider = true) { actions.shareClean(listOf(photo)) }.takeIf { !photo.isVideo },
                             Choice(R.string.remove_details) { actions.ask = Ask.Clean(listOf(photo)) }.takeIf { isOurs && photo.canTurn() },
@@ -261,7 +262,9 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
             onClick = { onTap() },
         )
         if (hasFailed) {
-            Caps(stringResource(R.string.cant_show), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Its small picture may be behind it
+            val plate = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp, vertical = 14.dp)
+            Caps(stringResource(R.string.cant_show), plate, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         video?.let { uri ->
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

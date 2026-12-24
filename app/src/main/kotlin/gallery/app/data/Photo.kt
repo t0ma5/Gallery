@@ -34,12 +34,29 @@ data class Photo(
 }
 
 @Immutable
-data class Folder(val id: Long, val name: String, val path: String, val volume: String, val cover: Photo, val count: Int, val newest: Long, val isPinned: Boolean)
+data class Folder(
+    val id: Long,
+    val name: String,
+    val path: String,
+    val volume: String,
+    val cover: Photo,
+    // The cover was chosen, otherwise it is the newest photo
+    val hasOwnCover: Boolean,
+    val count: Int,
+    // Bytes
+    val size: Long,
+    val newest: Long,
+    val isPinned: Boolean,
+)
 
 // Pinned ones first, then those with the newest photos
-fun foldersOf(photos: List<Photo>, pinned: Set<String> = emptySet()): List<Folder> = photos.groupBy { it.folderId }.map { (id, inside) ->
-    val cover = inside.maxBy { it.taken }
-    Folder(id, cover.folder, cover.path, cover.volume, cover, inside.size, cover.taken, folderKey(cover.volume, cover.path) in pinned)
+fun foldersOf(photos: List<Photo>, pinned: Set<String> = emptySet(), covers: Map<String, Long> = emptyMap()): List<Folder> = photos.groupBy { it.folderId }.map { (id, inside) ->
+    val newest = inside.maxBy { it.taken }
+    val key = folderKey(newest.volume, newest.path)
+    val chosen = covers[key]?.let { cover -> inside.find { it.id == cover } }
+    Folder(
+        id, newest.folder, newest.path, newest.volume, chosen ?: newest, chosen != null, inside.size, inside.sumOf { it.size }, newest.taken, key in pinned,
+    )
 }.sortedWith(compareByDescending<Folder> { it.isPinned }.thenByDescending { it.newest })
 
 // What the grid shows: photos, and above each day its date

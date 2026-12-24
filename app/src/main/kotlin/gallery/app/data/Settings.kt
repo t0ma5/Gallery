@@ -28,12 +28,20 @@ class Settings(context: Context) {
     var folderColumns by Saved(store, "folderColumns", 3)
     var folderList by Saved(store, "folderList", false)
 
+    // What a folder shows besides its picture
+    var folderNames by Saved(store, "folderNames", true)
+    var folderCounts by Saved(store, "folderCounts", true)
+    var folderSizes by Saved(store, "folderSizes", true)
+
     // "Not now" to access to all files
     var askedAll by Saved(store, "askedAll", false)
 
     // Folders as volume:path
     var hidden by Saved<Set<String>>(store, "hidden", emptySet())
     var pinned by Saved<Set<String>>(store, "pinned", emptySet())
+
+    // The chosen pictures of folders, see coversOf
+    var covers by Saved<Set<String>>(store, "covers", emptySet())
 }
 
 class Saved<T : Any>(private val store: SharedPreferences, private val name: String, default: T) : ReadWriteProperty<Any?, T> {

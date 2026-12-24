@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import gallery.app.data.coversOf
+import gallery.app.data.foldersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,7 +31,7 @@ class ScreensTest : ScreenTest() {
         picture("photos")
         rule.onNodeWithText("FOLDERS").performClick()
         rule.onNodeWithText("Camera").assertIsDisplayed()
-        rule.onNodeWithText("16 ITEMS").assertIsDisplayed()
+        rule.onNodeWithText("16 · 19.8 MB").assertIsDisplayed()
         picture("folders")
         rule.onNodeWithText("Screenshots").performClick()
         rule.onNodeWithContentDescription("Photo, Screenshot_0.png").assertIsDisplayed()
@@ -121,6 +123,34 @@ class ScreensTest : ScreenTest() {
         rule.waitForIdle()
         assertTrue(top("Camera") < top("Screenshots"))
         assertTrue(app.settings.pinned.isEmpty())
+    }
+
+    @Test
+    fun `the cover of a folder and what is shown on it`() {
+        waitForPhotos()
+        fun cover() = foldersOf(app.library.photos!!, covers = coversOf(app.settings.covers)).first { it.name == "Screenshots" }.cover.name
+        rule.onNodeWithText("FOLDERS").performClick()
+        rule.onNodeWithText("Screenshots").performClick()
+        assertEquals("Screenshot_0.png", cover())
+        longPress("Photo, Screenshot_3.png")
+        menu("Use as folder cover")
+        assertEquals("Screenshot_3.png", cover())
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Screenshots").performTouchInput { longClick() }
+        rule.onNodeWithText("Use newest as cover").performClick()
+        rule.waitForIdle()
+        assertEquals("Screenshot_0.png", cover())
+        menu("Shown on folders")
+        rule.onNodeWithText("Name", substring = true).performClick()
+        rule.onNodeWithText("Size of the folder", substring = true).performClick()
+        picture("folder-info")
+        rule.onNodeWithText("DONE").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Camera").assertDoesNotExist()
+        rule.onNodeWithText("16").assertIsDisplayed()
+        // Screen readers still say everything
+        rule.onNodeWithContentDescription("Camera, 16 items, 19.8 MB").assertIsDisplayed()
+        picture("folders-no-names")
     }
 
     @Test

@@ -46,6 +46,13 @@ fun matches(text: String, words: String): Boolean = words.lowercase().split(' ')
 // For folders that are hidden or pinned in this app. The volume and the path stay the same when Android numbers its folders anew.
 fun folderKey(volume: String, path: String) = "$volume:$path"
 
+// Saved as the id of the photo, a space and the folder. When the photo is gone or elsewhere, the newest one is the cover again.
+fun coversOf(saved: Set<String>): Map<String, Long> = saved.mapNotNull { line -> line.substringBefore(' ').toLongOrNull()?.let { line.substringAfter(' ') to it } }.toMap()
+
+// id: null = the newest photo again
+fun withCover(saved: Set<String>, folder: String, id: Long?): Set<String> =
+    saved.filterTo(HashSet()) { it.substringAfter(' ') != folder }.apply { if (id != null) add("$id $folder") }
+
 fun isHidden(photo: Photo, hidden: Set<String>): Boolean = hidden.isNotEmpty() && folderKey(photo.volume, photo.path).let { key -> hidden.any(key::startsWith) }
 
 fun sizeName(bytes: Long): String = when {

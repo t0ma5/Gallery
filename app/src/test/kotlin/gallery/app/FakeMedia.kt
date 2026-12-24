@@ -26,6 +26,9 @@ class FakeMedia : ContentProvider() {
     val rows = ArrayList<MutableMap<String, Any?>>()
     private var lastId = 0L
 
+    // Landscapes in color, for the pictures in the README
+    var isColorful = false
+
     fun add(
         name: String,
         folder: String,
@@ -34,6 +37,7 @@ class FakeMedia : ContentProvider() {
         duration: Long = 0,
         favorite: Boolean = false,
         trashed: Boolean = false,
+        size: Long = 1_234_567L,
     ): Long {
         val id = ++lastId
         rows += mutableMapOf(
@@ -47,7 +51,7 @@ class FakeMedia : ContentProvider() {
             FileColumns.MIME_TYPE to mime,
             FileColumns.DATE_TAKEN to taken,
             FileColumns.DATE_MODIFIED to taken / 1000,
-            FileColumns.SIZE to 1_234_567L,
+            FileColumns.SIZE to size,
             FileColumns.WIDTH to 1200,
             FileColumns.HEIGHT to 900,
             FileColumns.DURATION to duration,
@@ -127,6 +131,11 @@ class FakeMedia : ContentProvider() {
         if (!file.exists()) {
             val image = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(image)
+            if (isColorful) {
+                drawLandscape(canvas, id)
+                file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                return file
+            }
             val shade = (60 + id * 37 % 130).toInt()
             canvas.drawColor(Color.rgb(shade, shade, shade + 8))
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)

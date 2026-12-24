@@ -70,12 +70,14 @@ import gallery.app.data.Photo
 import gallery.app.data.Sort
 import gallery.app.data.canTurn
 import gallery.app.data.cellsOf
+import gallery.app.data.coversOf
 import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
 import gallery.app.data.isHidden
 import gallery.app.data.matches
 import gallery.app.data.searchText
 import gallery.app.data.sorted
+import gallery.app.data.withCover
 
 // What another app asked for
 class Pick(val images: Boolean, val videos: Boolean, val many: Boolean)
@@ -166,6 +168,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     var words by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(emptySet()) }
     var askSort by remember { mutableStateOf(false) }
+    var askInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(begin) {
         if (begin != null) {
@@ -190,7 +193,8 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val inHidden = where == Where.HIDDEN && pick == null
     val all = remember(known, hidden, inHidden) { known.filter { isHidden(it, hidden) == inHidden } }
     val pinned = settings.pinned
-    val folders = remember(all, pinned) { foldersOf(all, pinned) }
+    val covers = settings.covers
+    val folders = remember(all, pinned, covers) { foldersOf(all, pinned, coversOf(covers)) }
     val folder = folders.find { it.id == folderId }
     val search = words
     val sort = Sort.entries.find { it.name == settings.sort } ?: Sort.NEWEST
@@ -254,7 +258,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     if (!inBin && !inHidden) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, folderGrid, showFolders, inBin, inHidden, pick != null, { askSort = true }, { where = Where.BIN }, {
+                    MainMenu(app, actions, folder, folderGrid, showFolders, inBin, inHidden, pick != null, { askSort = true }, { askInfo = true }, { where = Where.BIN }, {
                         val open = { where = Where.HIDDEN }
                         if (app.lock.isOn && app.lock.isPossible && activity != null) askForUnlock(activity, open) else open()
                     }) { folderId = null }
@@ -321,6 +325,9 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
             }
         }
     }
+    if (askInfo) {
+        FolderInfoBox(settings) { askInfo = false }
+    }
     if (askSort) {
         SortBox(sort, { askSort = false }) {
             settings.sort = it.name
@@ -385,6 +392,10 @@ private fun ChosenRow(
                     Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(chosen, copy = false) },
                     Choice(R.string.copy_to) { actions.ask = Ask.Move(chosen, copy = true) },
                     Choice(R.string.rename) { actions.ask = Ask.Rename(chosen[0]) }.takeIf { chosen.size == 1 },
+                    Choice(R.string.use_as_cover) {
+                        actions.useAsCover(chosen[0])
+                        onClear()
+                    }.takeIf { chosen.size == 1 },
                     Choice(R.string.rotate) { actions.turn(chosen) }.takeIf { chosen.none { it.isVideo } },
                     Choice(R.string.tags) { actions.ask = Ask.Tag(chosen) },
                     Choice(R.string.collage) { actions.ask = Ask.Collage(chosen) }.takeIf { chosen.size in 2..4 && chosen.none { it.isVideo } },
@@ -410,12 +421,13 @@ private fun folderChoices(
 ): List<Choice> {
     val settings = app.settings
     val key = folderKey(folder.volume, folder.path)
-    return listOf(
+    return listOfNotNull(
         Choice(if (folder.isPinned) R.string.unpin else R.string.pin) {
             settings.pinned = if (folder.isPinned) settings.pinned - key else settings.pinned + key
             // The list would stay at the folder that was the first one, with the pinned one out of sight above it
             if (!folder.isPinned || grid.firstVisibleItemIndex == 0) grid.requestScrollToItem(0)
         },
+        Choice(R.string.newest_as_cover) { settings.covers = withCover(settings.covers, key, null) }.takeIf { folder.hasOwnCover },
         Choice(if (inHidden) R.string.unhide_folder else R.string.hide_folder) {
             settings.hidden = if (inHidden) settings.hidden.filterNot(key::startsWith).toSet() else settings.hidden + key
             if (!inHidden) actions.messages.show(resources.getString(R.string.folder_hidden))
@@ -435,6 +447,7 @@ private fun MainMenu(
     inHidden: Boolean,
     isPicking: Boolean,
     onSort: () -> Unit,
+    onInfo: () -> Unit,
     onBin: () -> Unit,
     onHidden: () -> Unit,
     onFolderGone: () -> Unit,
@@ -447,20 +460,25 @@ private fun MainMenu(
     if (inBin && bin.isEmpty()) {
         return
     }
-    val tiles = Choice(R.string.folder_tiles, !settings.folderList) { settings.folderList = !settings.folderList }.takeIf { showFolders }
+    val look: List<Choice> = if (!showFolders) {
+        emptyList()
+    } else {
+        listOf(
+            Choice(R.string.folder_tiles, !settings.folderList) { settings.folderList = !settings.folderList },
+            Choice(R.string.folder_info, action = onInfo),
+        )
+    }
     MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
         when {
             inBin -> listOf(
                 Choice(R.string.restore_all) { actions.restore(bin) },
                 Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
-            isPicking -> listOfNotNull(Choice(R.string.sort_by, action = onSort), tiles)
+            isPicking -> listOf(Choice(R.string.sort_by, action = onSort)) + look
             folder != null -> listOf(Choice(R.string.sort_by, action = onSort)) +
                 folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
-            inHidden -> listOfNotNull(Choice(R.string.sort_by, action = onSort), tiles)
-            else -> listOfNotNull(
-                Choice(R.string.sort_by, action = onSort),
-                tiles,
+            inHidden -> listOf(Choice(R.string.sort_by, action = onSort)) + look
+            else -> listOf(Choice(R.string.sort_by, action = onSort)) + look + listOfNotNull(
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
                 Choice(R.string.duplicates) { actions.open = Open.Duplicates },

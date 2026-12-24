@@ -62,6 +62,7 @@ import gallery.app.data.Place
 import gallery.app.data.canHold
 import gallery.app.data.canTurn
 import gallery.app.data.cleanCopy
+import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
 import gallery.app.data.readSource
 import gallery.app.data.readText
@@ -69,6 +70,7 @@ import gallery.app.data.removeLocation
 import gallery.app.data.replaceContent
 import gallery.app.data.sizeName
 import gallery.app.data.strippedJpeg
+import gallery.app.data.withCover
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -276,6 +278,11 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun showOnMap(latitude: Double, longitude: Double) = start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude")))
 
+    fun useAsCover(photo: Photo) {
+        app.settings.covers = withCover(app.settings.covers, folderKey(photo.volume, photo.path), photo.id)
+        messages.show(context.getString(R.string.cover_set, photo.folder))
+    }
+
     // Android has a page of its own for this, a box to say yes doesn't exist
     fun askAllFiles() = start(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null)))
 
@@ -416,8 +423,8 @@ private fun FolderBox(app: GalleryApp, ask: Ask.Move, onClose: () -> Unit, onPic
 fun fileName(text: String) = text.trim().trimStart('.').filter { it !in "/\\:*?\"<>|" && it >= ' ' }.take(120).trim()
 
 @Composable
-fun BoxRow(text: String, quiet: String?, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 12.dp), Arrangement.spacedBy(2.dp)) {
+fun BoxRow(text: String, quiet: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 12.dp), Arrangement.spacedBy(2.dp)) {
         Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
         if (quiet != null) {
             Caps(quiet, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

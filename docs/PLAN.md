@@ -51,7 +51,8 @@ A step is done when its tests are green on GitHub.
   the private ones of other apps, and Android no longer asks before each change; the app itself still asks before something
   is deleted for good. The app goes on showing what Android's media index knows: folders with a `.nomedia` file are not in it.
   Google Play allows this access only to few kinds of apps, so a release there would need a version without it.
-- **Folders are tiles**, 2 to 5 in a row by pinching, or a list. Pinned ones come first, also when choosing where to move to.
+- **Folders are tiles** without space between them, 2 to 5 in a row by pinching, or a list. Name, number of files and size are
+  inside the picture, and each can be turned off. A photo can be chosen as the cover, otherwise it is the newest one. Pinned ones come first, also when choosing where to move to.
 - **Licence GPL-3.0**, because code of Tomato Gallery is reused.
 - **Compose, one activity**, no database for photos: Android's index is the source, read again when it changes.
 - **Coil** loads pictures, **Telephoto** zooms them in tiles, **Media3** plays videos. Grid pictures come from Android's own thumbnails.
