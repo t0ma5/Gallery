@@ -108,6 +108,7 @@ class ChangesTest : ScreenTest() {
     @Test
     fun `with access to all files nothing is asked and every folder is there`() {
         media.add("Saved.jpg", "Download/", daysAgo(5))
+        media.changed()
         waitForPhotos(22)
         setAllFiles(true)
         rule.runOnUiThread { app.library.refresh() }
