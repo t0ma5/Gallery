@@ -78,6 +78,7 @@ import gallery.app.data.Library
 import gallery.app.data.Photo
 import gallery.app.data.Settings
 import gallery.app.data.Sort
+import gallery.app.data.canTurn
 import gallery.app.data.cellsOf
 import gallery.app.data.foldersOf
 import gallery.app.data.hiddenKey
@@ -90,6 +91,9 @@ import gallery.app.data.thumb
 // What another app asked for
 class Pick(val images: Boolean, val videos: Boolean, val many: Boolean)
 
+// Where the app begins: one of the lists, or a photo
+class Start(val place: String?, val photo: Long?)
+
 private enum class Where { ALL, FOLDERS, FAVORITES, VIDEOS, HIDDEN, BIN }
 
 // single: a photo that another app opened; pick: another app wants some
@@ -101,8 +105,11 @@ fun GalleryScreens(
     toEdit: Boolean = false,
     pick: Pick? = null,
     onPicked: (List<Photo>) -> Unit = {},
+    // From a shortcut or the widget
+    begin: Start? = null,
     onClose: () -> Unit = {},
 ) {
+    var start by remember(begin) { mutableStateOf(begin) }
     val host = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undo = stringResource(R.string.undo)
@@ -114,9 +121,16 @@ fun GalleryScreens(
                 single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
                 single != null -> Outside(app, single, actions, onClose)
                 app.library.access == Access.NONE -> AskAccess(app.library)
-                else -> Browse(app, actions, pick, onPicked)
+                else -> Browse(app, actions, pick, onPicked, start) { start = null }
             }
-            actions.editing?.let { photo -> Editor(app, photo, isOurs = true, messages) { actions.editing = null } }
+            val close = { actions.open = null }
+            when (val open = actions.open) {
+                null -> Unit
+                is Open.Edit -> Editor(app, open.photo, isOurs = true, messages, close)
+                is Open.Trim -> TrimScreen(app, open.video, messages, close)
+                is Open.Panorama -> PanoramaScreen(open.photo, close)
+                Open.Duplicates -> DuplicatesScreen(app, actions, close)
+            }
             AskBoxes(app, actions)
             SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
@@ -145,7 +159,7 @@ private fun Outside(app: GalleryApp, single: Photo, actions: PhotoActions, onClo
 private val IdsSaver = listSaver<Set<Long>, Long>({ it.toList() }, { it.toSet() })
 
 @Composable
-private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked: (List<Photo>) -> Unit) {
+private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked: (List<Photo>) -> Unit, begin: Start?, onBegun: () -> Unit) {
     val library = app.library
     val settings = app.settings
     val activity = LocalActivity.current
@@ -156,6 +170,21 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     var words by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(emptySet()) }
     var askSort by remember { mutableStateOf(false) }
+
+    LaunchedEffect(begin) {
+        if (begin != null) {
+            folderId = null
+            selected = emptySet()
+            openId = begin.photo
+            words = if (begin.place == "search") "" else null
+            where = when (begin.place) {
+                "favorites" -> Where.FAVORITES
+                "bin" -> Where.BIN
+                else -> Where.ALL
+            }
+            onBegun()
+        }
+    }
 
     val everything = library.photos ?: return
     val hidden = settings.hidden
@@ -168,7 +197,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val folder = folders.find { it.id == folderId }
     val search = words
     val sort = Sort.entries.find { it.name == settings.sort } ?: Sort.NEWEST
-    val texts = remember(all, search != null) { if (search != null) all.associate { it.id to searchText(it) } else emptyMap() }
+    val texts = remember(all, search != null) { if (search != null) all.associate { it.id to searchText(it, app.tags.of(it)) } else emptyMap() }
     val photos = remember(all, where, folder?.id, search, sort, library.bin) {
         val base = when {
             where == Where.BIN -> library.bin
@@ -356,6 +385,11 @@ private fun ChosenRow(
                     Choice(R.string.copy_to) { actions.ask = Ask.Move(chosen, copy = true) },
                     Choice(R.string.rename) { actions.ask = Ask.Rename(chosen[0]) }.takeIf { chosen.size == 1 },
                     Choice(R.string.rotate) { actions.turn(chosen) }.takeIf { chosen.none { it.isVideo } },
+                    Choice(R.string.tags) { actions.ask = Ask.Tag(chosen) },
+                    Choice(R.string.collage) { actions.ask = Ask.Collage(chosen) }.takeIf { chosen.size in 2..4 && chosen.none { it.isVideo } },
+                    Choice(R.string.share_clean, divider = true) { actions.shareClean(chosen) },
+                    Choice(R.string.remove_details) { actions.ask = Ask.Clean(chosen) }.takeIf { chosen.any { it.canTurn() } },
+                    Choice(R.string.make_smaller) { actions.ask = Ask.Smaller(chosen) }.takeIf { chosen.any { it.mime == "image/jpeg" } },
                     Choice(R.string.details) { actions.ask = Ask.Details(chosen[0]) }.takeIf { chosen.size == 1 },
                 )
             }
@@ -405,6 +439,7 @@ private fun MainMenu(
                 Choice(R.string.sort_by, action = onSort),
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
+                Choice(R.string.duplicates) { actions.open = Open.Duplicates },
                 Choice(R.string.app_lock, lock.isOn, divider = true) {
                     val turn = {
                         lock.turn(!lock.isOn)

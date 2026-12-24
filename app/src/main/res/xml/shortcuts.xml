@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_search"
+        android:shortcutId="search"
+        android:shortcutShortLabel="@string/search">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="gallery.app.MainActivity"
+            android:targetPackage="gallery.app">
+            <extra
+                android:name="place"
+                android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_favorites"
+        android:shortcutId="favorites"
+        android:shortcutShortLabel="@string/favorites">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="gallery.app.MainActivity"
+            android:targetPackage="gallery.app">
+            <extra
+                android:name="place"
+                android:value="favorites" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_bin"
+        android:shortcutId="bin"
+        android:shortcutShortLabel="@string/bin">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="gallery.app.MainActivity"
+            android:targetPackage="gallery.app">
+            <extra
+                android:name="place"
+                android:value="bin" />
+        </intent>
+    </shortcut>
+</shortcuts>

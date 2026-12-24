@@ -1,0 +1,162 @@
+package gallery.app
+
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.provider.MediaStore.MediaColumns
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.exifinterface.media.ExifInterface
+import gallery.app.data.Layout
+import gallery.app.data.MotionPhoto
+import gallery.app.data.cleanCopy
+import gallery.app.data.collage
+import gallery.app.data.findDuplicates
+import gallery.app.data.tagsIn
+import gallery.app.data.withoutGps
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ToolsTest : ScreenTest() {
+    @Test
+    fun `duplicates are found and one of each stays`() {
+        waitForPhotos()
+        // Byte for byte the same, and one that only has the same size
+        val first = media.file(1).readBytes()
+        media.file(2).writeBytes(first)
+        media.file(9).writeBytes(first)
+        media.file(4).writeBytes(first.clone().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
+        val groups = runBlocking { findDuplicates(app.contentResolver, app.library.photos!!) }
+        assertEquals(1, groups.size)
+        assertEquals(listOf(9L, 1L, 2L), groups[0].map { it.id })
+        menu("Duplicates")
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("KEEP").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, rule.onAllNodesWithText("TO THE BIN").fetchSemanticsNodes().size)
+        picture("duplicates")
+        rule.onNodeWithContentDescription("Delete").performClick()
+        rule.waitUntil(5_000) { app.library.photos?.size == 19 }
+        rule.waitForIdle()
+        rule.onNodeWithText("NO DUPLICATES").assertIsDisplayed()
+    }
+
+    @Test
+    fun `tags are found by the search and move along`() {
+        waitForPhotos()
+        longPress("Photo, IMG_5.jpg")
+        standStill {
+            menuStill("Tags")
+            rule.onNodeWithContentDescription("New tag, commas make several").performTextInput("Lake, Summer 24")
+            rule.onNodeWithText("ADD").performClick()
+            rule.mainClock.advanceTimeBy(300)
+            picture("tags")
+            rule.onNodeWithText("DONE").performClick()
+        }
+        rule.onNodeWithContentDescription("Cancel").performClick()
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        assertEquals(setOf("Lake", "Summer 24"), app.tags.of(photo))
+        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithContentDescription("Search").performTextInput("lake")
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, IMG_4.jpg").assertDoesNotExist()
+        rule.runOnUiThread { app.tags.moved(photo, name = "Other.jpg") }
+        assertTrue(app.tags.of(photo).isEmpty())
+        assertEquals(2, app.tags.of(photo.copy(name = "Other.jpg")).size)
+        assertEquals(listOf("a", "b c"), tagsIn(" a,, b c ,a"))
+    }
+
+    @Test
+    fun `a clean copy tells nothing`() {
+        waitForPhotos()
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        ExifInterface(media.file(photo.id)).apply {
+            setAttribute(ExifInterface.TAG_MODEL, "Secret camera")
+            setAttribute(ExifInterface.TAG_ORIENTATION, "6")
+            setLatLong(60.0, 24.0)
+            saveAttributes()
+        }
+        val folder = File(app.cacheDir, "test")
+        val clean = cleanCopy(app, photo, folder)!!
+        val exif = ExifInterface(clean)
+        assertNull(exif.latLong)
+        assertNull(exif.getAttribute(ExifInterface.TAG_MODEL))
+        assertEquals(6, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+        assertFalse("Secret" in String(clean.readBytes(), Charsets.ISO_8859_1))
+        assertNotNull(cleanCopy(app, app.library.photos!!.first { it.mime == "image/png" }, folder))
+        assertNull(cleanCopy(app, app.library.photos!!.first { it.isVideo }, folder))
+        assertEquals("<a  b=\"1\"/>", withoutGps("<a exif:GPSLatitude=\"60,1N\"  b=\"1\"/><exif:GPSLongitude>24</exif:GPSLongitude>"))
+    }
+
+    @Test
+    fun `collages`() {
+        val wide = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val high = Bitmap.createBitmap(100, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val side = collage(listOf(wide, high), Layout.SIDE, 400)
+        assertEquals(800 + 4 + 200 to 400, side.width to side.height)
+        assertEquals(Color.WHITE, side.getPixel(802, 200))
+        assertEquals(Color.BLUE, side.getPixel(900, 200))
+        val stack = collage(listOf(wide, high), Layout.STACK, 400)
+        assertEquals(400 to 200 + 4 + 800, stack.width to stack.height)
+        val grid = collage(listOf(wide, high, high), Layout.GRID, 400)
+        assertEquals(804 to 804, grid.width to grid.height)
+        assertEquals(Color.RED, grid.getPixel(402, 200))
+        assertEquals(Color.BLUE, grid.getPixel(100, 700))
+    }
+
+    @Test
+    fun `a collage is saved`() {
+        waitForPhotos()
+        longPress("Photo, IMG_5.jpg")
+        rule.onNodeWithContentDescription("Photo, IMG_4.jpg").performClick()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg").performClick()
+        menu("Collage")
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("SAVE").fetchSemanticsNodes().isNotEmpty() }
+        picture("collage")
+        rule.onNodeWithText("SAVE").performClick()
+        rule.waitUntil(20_000) { app.library.photos?.size == 22 }
+        assertEquals("Pictures/Collages/", media.rows.last()[MediaColumns.RELATIVE_PATH])
+    }
+
+    @Test
+    fun `shortcuts and the widget open the right place`() {
+        waitForPhotos()
+        fun open(intent: Intent) = rule.runOnUiThread { Instrumentation().callActivityOnNewIntent(rule.activity, intent) }
+        open(Intent().putExtra(EXTRA_PLACE, "bin"))
+        rule.onNodeWithContentDescription("Photo, Old.jpg").assertIsDisplayed()
+        open(Intent().putExtra(EXTRA_PLACE, "favorites"))
+        rule.onNodeWithContentDescription("Photo, IMG_2.jpg").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertDoesNotExist()
+        open(Intent().putExtra(EXTRA_PHOTO, 4L))
+        rule.onNodeWithContentDescription("Details").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        picture("viewer-menu")
+    }
+
+    @Test
+    fun `360° photos are known by their XMP`() {
+        assertTrue(MotionPhoto.isPanorama("""<rdf:Description GPano:UsePanoramaViewer="True"/>"""))
+        assertTrue(MotionPhoto.isPanorama("""<GPano:FullPanoWidthPixels>8000</GPano:FullPanoWidthPixels>"""))
+        assertFalse(MotionPhoto.isPanorama("""<rdf:Description GCamera:MotionPhoto="1"/>"""))
+    }
+
+    @Test
+    fun `the slideshow hides the bars`() {
+        waitForPhotos()
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
+        rule.mainClock.autoAdvance = false
+        menuStill("Slideshow")
+        rule.onNodeWithContentDescription("Details").assertDoesNotExist()
+        rule.mainClock.autoAdvance = true
+    }
+}

@@ -8,11 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -50,10 +52,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import gallery.app.R
-import gallery.app.data.Clip
+import gallery.app.data.Extras
 import gallery.app.data.MotionPhoto
 import gallery.app.data.Photo
 import gallery.app.data.Settings
+import gallery.app.data.canTurn
 import gallery.app.data.picture
 import java.io.File
 import java.time.Instant
@@ -62,6 +65,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.ZoomSpec
@@ -82,11 +86,30 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
     val close by rememberUpdatedState(onClose)
     val down = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val toggle = { showBars = !showBars }
+    var isPlaying by rememberSaveable { mutableStateOf(false) }
+    // Where the video is, to save that picture of it
+    val videoPlace = remember { longArrayOf(0) }
+    val toggle = {
+        showBars = !showBars || isPlaying
+        isPlaying = false
+    }
     BackHandler(onBack = onClose)
     LaunchedEffect(photo.id) { onShown(photo) }
     SystemBars(showBars)
     WideColors()
+    if (isPlaying) {
+        KeepScreenOn()
+        val dragged by pager.interactionSource.collectIsDraggedAsState()
+        LaunchedEffect(dragged) { if (dragged) isPlaying = false }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(4_000)
+                // Videos are left out
+                val next = (1..photos.size).map { (pager.currentPage + it) % photos.size }.firstOrNull { !photos[it].isVideo } ?: break
+                if (next == pager.currentPage + 1) pager.animateScrollToPage(next, animationSpec = tween(700)) else pager.scrollToPage(next)
+            }
+        }
+    }
 
     Box(
         Modifier
@@ -125,9 +148,9 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
             val item = photos[page]
             val isShown = pager.settledPage == page
             if (item.isVideo) {
-                VideoPage(item, isShown, showBars, settings.muted, { settings.muted = it }, toggle) { actions.openWith(item) }
+                VideoPage(item, isShown, showBars, settings.muted, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
             } else {
-                PhotoPage(item, isShown, showBars, settings, toggle)
+                PhotoPage(item, isShown, showBars, settings, toggle) { actions.open = Open.Panorama(item) }
             }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
@@ -143,11 +166,23 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                     MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
                         listOfNotNull(
                             Choice(R.string.rotate) { actions.turn(listOf(photo)) }.takeIf { isOurs && !photo.isVideo },
-                            Choice(R.string.use_as) { actions.useAs(photo) }.takeIf { !photo.isVideo },
+                            Choice(R.string.trim) { actions.open = Open.Trim(photo) }.takeIf { isOurs && photo.isVideo },
+                            Choice(R.string.save_frame) { actions.saveFrame(photo, videoPlace[0]) }.takeIf { isOurs && photo.isVideo },
+                            Choice(R.string.text_in_photo) { actions.ask = Ask.FoundText(photo) }.takeIf { !photo.isVideo },
+                            Choice(R.string.slideshow) {
+                                showBars = false
+                                isPlaying = true
+                            }.takeIf { photos.size > 1 },
                             Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(listOf(photo), copy = false) }.takeIf { isOurs },
                             Choice(R.string.copy_to) { actions.ask = Ask.Move(listOf(photo), copy = true) }.takeIf { isOurs },
                             Choice(R.string.rename) { actions.ask = Ask.Rename(photo) }.takeIf { isOurs },
-                            Choice(R.string.open_with, divider = isOurs) { actions.openWith(photo) },
+                            Choice(R.string.tags) { actions.ask = Ask.Tag(listOf(photo)) }.takeIf { isOurs },
+                            Choice(R.string.share_clean, divider = true) { actions.shareClean(listOf(photo)) }.takeIf { !photo.isVideo },
+                            Choice(R.string.remove_details) { actions.ask = Ask.Clean(listOf(photo)) }.takeIf { isOurs && photo.canTurn() },
+                            Choice(R.string.make_smaller) { actions.ask = Ask.Smaller(listOf(photo)) }.takeIf { isOurs && photo.mime == "image/jpeg" },
+                            Choice(R.string.use_as, divider = true) { actions.useAs(photo) }.takeIf { !photo.isVideo },
+                            Choice(R.string.print) { actions.print(photo) }.takeIf { !photo.isVideo },
+                            Choice(R.string.open_with, divider = photo.isVideo) { actions.openWith(photo) },
                         )
                     }
                 }
@@ -165,7 +200,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                     }
                     IconAction(R.drawable.ic_share, stringResource(R.string.share), { actions.share(listOf(photo)) })
                     if (isOurs && !photo.isVideo) {
-                        IconAction(R.drawable.ic_edit, stringResource(R.string.edit), { actions.editing = photo })
+                        IconAction(R.drawable.ic_edit, stringResource(R.string.edit), { actions.open = Open.Edit(photo) })
                     }
                     IconAction(R.drawable.ic_info, stringResource(R.string.details), { actions.ask = Ask.Details(photo) })
                     if (isOurs) {
@@ -178,10 +213,10 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
 }
 
 @Composable
-private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, settings: Settings, onTap: () -> Unit) {
+private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, settings: Settings, onTap: () -> Unit, onPanorama: () -> Unit) {
     val context = LocalContext.current
     val label = stringResource(R.string.photo_label, photo.name)
-    val clip by produceState<Clip?>(null, photo.uri, photo.modified) {
+    val extras by produceState<Extras?>(null, photo.uri, photo.modified) {
         if (photo.mime == "image/jpeg" || photo.mime == "image/heic" || photo.mime == "image/heif") {
             value = withContext(Dispatchers.IO) { MotionPhoto.find(context, photo.uri) }
         }
@@ -204,26 +239,42 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
                 VideoPlayer(uri, null, false, settings.muted, {}, Modifier.clickable { video = null }, label, {}) { video = null }
             }
         }
-        val found = clip
-        if (found != null && video == null && showBars && isShown) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 76.dp)
-                    .background(MaterialTheme.colorScheme.background)
-                    .clickable(role = Role.Button) {
-                        scope.launch {
-                            // Always the same file: only one can play at a time
-                            val file = File(context.cacheDir, "motion/clip.mp4")
-                            video = withContext(Dispatchers.IO) { MotionPhoto.extract(context, photo.uri, found, file) }?.toUri()
-                        }
-                    }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Caps(stringResource(R.string.play_motion), color = MaterialTheme.colorScheme.onSurface)
+        val found = extras?.clip
+        if (extras?.isPanorama == true && showBars && isShown) {
+            OverPhoto(stringResource(R.string.look_around), Modifier.align(Alignment.BottomCenter), onPanorama)
+        } else if (found != null && video == null && showBars && isShown) {
+            OverPhoto(stringResource(R.string.play_motion), Modifier.align(Alignment.BottomCenter)) {
+                scope.launch {
+                    // Always the same file: only one can play at a time
+                    val file = File(context.cacheDir, "motion/clip.mp4")
+                    video = withContext(Dispatchers.IO) { MotionPhoto.extract(context, photo.uri, found, file) }?.toUri()
+                }
             }
         }
+    }
+}
+
+// Just above the bar of the viewer
+@Composable
+private fun OverPhoto(text: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .navigationBarsPadding()
+            .padding(bottom = 76.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Caps(text, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 

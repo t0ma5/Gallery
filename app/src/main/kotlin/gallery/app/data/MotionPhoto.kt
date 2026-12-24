@@ -21,6 +21,9 @@ private val ContainerItem = Regex("""<Container:Item\b([^>]*?)/?>""", setOf(Rege
 // Where the video is in the file
 data class Clip(val start: Long, val length: Long)
 
+// What a photo has besides its picture
+data class Extras(val clip: Clip?, val isPanorama: Boolean)
+
 object MotionPhoto {
     // The XMP says how many bytes before the end of the file the video begins; null when there is none
     fun bytesFromEnd(xmp: String): Long? {
@@ -77,8 +80,10 @@ object MotionPhoto {
         return clip.takeIf { channel.read(clip.start + 4, 4)?.getInt(0) == 0x70797466 }
     }
 
-    fun find(context: Context, uri: Uri): Clip? = try {
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { file -> FileInputStream(file.fileDescriptor).channel.use(::find) }
+    fun find(context: Context, uri: Uri): Extras? = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { file ->
+            FileInputStream(file.fileDescriptor).channel.use { channel -> Extras(find(channel), isPanorama(channel)) }
+        }
     } catch (e: IOException) {
         Log.w("Gallery", "Can't look for a motion photo", e)
         null
@@ -86,6 +91,13 @@ object MotionPhoto {
         Log.w("Gallery", "Can't look for a motion photo", e)
         null
     }
+
+    private fun isPanorama(channel: FileChannel): Boolean {
+        val head = channel.read(0, minOf(HEAD.toLong(), channel.size()).toInt()) ?: return false
+        return isPanorama(String(head.array(), Charsets.ISO_8859_1))
+    }
+
+    fun isPanorama(xmp: String) = "GPano:FullPanoWidthPixels" in xmp || "GPano:UsePanoramaViewer=\"True\"" in xmp || "GPano:UsePanoramaViewer>True" in xmp
 
     // Null when it can't be read or the phone is full
     fun extract(context: Context, uri: Uri, clip: Clip, target: File): File? = try {

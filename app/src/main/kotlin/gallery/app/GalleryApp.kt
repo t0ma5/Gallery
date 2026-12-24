@@ -9,6 +9,7 @@ import coil3.memory.MemoryCache
 import gallery.app.data.Changes
 import gallery.app.data.Library
 import gallery.app.data.Settings
+import gallery.app.data.Tags
 import gallery.app.data.ThumbFetcher
 import gallery.app.data.ThumbKeyer
 import gallery.app.data.WholePictureFetcher
@@ -24,6 +25,8 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var library: Library
         private set
+    lateinit var tags: Tags
+        private set
     lateinit var changes: Changes
         private set
     lateinit var lock: AppLock
@@ -33,7 +36,8 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         settings = Settings(this)
         library = Library(this, scope)
-        changes = Changes(this, library)
+        tags = Tags(this)
+        changes = Changes(this, library, tags)
         lock = AppLock(this, settings)
         registerActivityLifecycleCallbacks(lock)
     }

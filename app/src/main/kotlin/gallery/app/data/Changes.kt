@@ -37,7 +37,7 @@ fun canHold(path: String, isVideo: Boolean): Boolean {
 // Turning only needs a note in the file, no pixel changes. Other formats have no place for it that apps can write.
 fun Photo.canTurn() = mime == "image/jpeg" || mime == "image/png" || mime == "image/webp"
 
-class Changes(private val context: Context, private val library: Library) {
+class Changes(private val context: Context, private val library: Library, private val tags: Tags) {
     private val resolver = context.contentResolver
     private val one = Mutex()
     private var waiting: CompletableDeferred<Boolean>? = null
@@ -113,12 +113,14 @@ class Changes(private val context: Context, private val library: Library) {
     }
 
     suspend fun move(photos: List<Photo>, place: Place): Int? = edit(photos) { photo ->
-        if (photo.volume == place.volume) {
+        val isMoved = if (photo.volume == place.volume) {
             resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, place.path) }, null) > 0
         } else {
             // To or from an SD card: the old one only goes to the bin when the new one is complete
             copyOne(photo, place) != null && resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null) > 0
         }
+        if (isMoved) tags.moved(photo, place.volume, place.path)
+        isMoved
     }
 
     suspend fun copy(photos: List<Photo>, place: Place): Int {
@@ -128,7 +130,11 @@ class Changes(private val context: Context, private val library: Library) {
     }
 
     suspend fun rename(photo: Photo, name: String): Int? =
-        edit(listOf(photo)) { resolver.update(it.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0 }
+        edit(listOf(photo)) {
+            val isRenamed = resolver.update(it.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0
+            if (isRenamed) tags.moved(photo, name = name)
+            isRenamed
+        }
 
     suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it.uri) { exif -> exif.rotate(degrees) } }
 

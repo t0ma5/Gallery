@@ -73,16 +73,25 @@ private val Speeds = listOf(1f, 1.5f, 2f, 0.25f, 0.5f)
 private val Sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
 
 @Composable
-fun VideoPage(video: Photo, isShown: Boolean, showBars: Boolean, isMuted: Boolean, onMuted: (Boolean) -> Unit, onTap: () -> Unit, onOpenWith: () -> Unit) {
+fun VideoPage(
+    video: Photo,
+    isShown: Boolean,
+    showBars: Boolean,
+    isMuted: Boolean,
+    onMuted: (Boolean) -> Unit,
+    onTap: () -> Unit,
+    onPlace: (Long) -> Unit,
+    onOpenWith: () -> Unit,
+) {
     var isOpen by rememberSaveable(video.id) { mutableStateOf(false) }
     // Swiped away: the decoder is needed for the next one
     LaunchedEffect(isShown) {
-        if (!isShown) isOpen = false
+        if (isShown) onPlace(0) else isOpen = false
     }
     val zoom = rememberZoomableState()
     val label = stringResource(R.string.video_label, video.name, clockTime(video.duration))
     if (isOpen && isShown) {
-        VideoPlayer(video.uri, video, showBars, isMuted, onMuted, Modifier.zoomable(zoom, onClick = { onTap() }), label, onOpenWith)
+        VideoPlayer(video.uri, video, showBars, isMuted, onMuted, Modifier.zoomable(zoom, onClick = { onTap() }), label, onOpenWith, onPlace)
         return
     }
     Box(Modifier.fillMaxSize().zoomable(zoom, onClick = { onTap() }).semantics { contentDescription = label }, Alignment.Center) {
@@ -110,6 +119,7 @@ fun VideoPlayer(
     modifier: Modifier,
     label: String,
     onOpenWith: () -> Unit,
+    onPlace: (Long) -> Unit = {},
     onEnd: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -170,6 +180,7 @@ fun VideoPlayer(
     LaunchedEffect(player, isPlaying) {
         while (isPlaying) {
             place = player.currentPosition
+            onPlace(place)
             delay(100)
         }
     }
@@ -215,6 +226,7 @@ fun VideoPlayer(
                     if (length > 0) place.toFloat() / length else 0f,
                     {
                         place = (it * length).roundToLong()
+                        onPlace(place)
                         player.seekTo(place)
                     },
                     stringResource(R.string.position),
@@ -229,6 +241,29 @@ fun VideoPlayer(
             }
         }
     }
+}
+
+// Stands still at one moment, for cutting
+@Composable
+fun FrameAt(video: Photo, at: Long) {
+    val context = LocalContext.current
+    val player = remember(video.uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(video.uri))
+            volume = 0f
+        }
+    }
+    DisposableEffect(player) {
+        player.prepare()
+        onDispose { player.release() }
+    }
+    LaunchedEffect(player, at) {
+        // Not for every step of the finger
+        delay(60)
+        player.seekTo(at)
+    }
+    val ratio = if (video.width > 0 && video.height > 0) video.width.toFloat() / video.height else 1f
+    AndroidView({ TextureView(it) }, Modifier.aspectRatio(ratio.coerceIn(0.1f, 10f)), onRelease = { player.clearVideoTextureView(it) }, update = { player.setVideoTextureView(it) })
 }
 
 @Composable

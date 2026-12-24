@@ -76,7 +76,7 @@ fun detailsOf(exif: ExifInterface): PhotoDetails {
 }
 
 @Composable
-fun DetailsBox(photo: Photo, actions: PhotoActions, onClose: () -> Unit) {
+fun DetailsBox(photo: Photo, tags: Set<String>, actions: PhotoActions, onClose: () -> Unit) {
     val context = LocalContext.current
     val details by produceState<PhotoDetails?>(null, photo.uri) { value = withContext(Dispatchers.IO) { readDetails(context, photo) } }
     val place = details?.location
@@ -101,6 +101,7 @@ fun DetailsBox(photo: Photo, actions: PhotoActions, onClose: () -> Unit) {
                 )
                 if (size.isNotEmpty()) Detail(R.string.size, size.joinToString("  "))
                 Detail(R.string.type, photo.mime.substringAfter('/').uppercase(Locale.ENGLISH))
+                if (tags.isNotEmpty()) Detail(R.string.tags, tags.joinToString(", "))
                 details?.camera?.let { Detail(R.string.camera, it) }
                 details?.exposure?.let { Detail(R.string.exposure, it) }
                 if (place != null) Detail(R.string.location, String.format(Locale.ENGLISH, "%.5f, %.5f", place[0], place[1]))

@@ -148,6 +148,57 @@
     <string name="your_text">Your text</string>
     <string name="other_emoji">Another one</string>
 
+    <string name="tags">Tags</string>
+    <string name="new_tag">New tag, commas make several</string>
+    <string name="remove_tag">Remove the tag %s</string>
+    <string name="duplicates">Duplicates</string>
+    <string name="comparing">Comparing, %d %%</string>
+    <string name="no_duplicates">No duplicates</string>
+    <string name="keep">Keep</string>
+    <string name="to_bin">To the bin</string>
+    <string name="slideshow">Slideshow</string>
+    <string name="print">Print</string>
+    <string name="collage">Collage</string>
+    <string name="beside">Side by side</string>
+    <string name="stacked">Stacked</string>
+    <string name="grid">Grid</string>
+    <string name="trim">Cut the video</string>
+    <string name="start">Start</string>
+    <string name="end">End</string>
+    <string name="new_length">New length %s</string>
+    <string name="save_frame">Save this picture</string>
+    <string name="frame_saved">Saved as a photo</string>
+    <string name="text_in_photo">Text in the photo</string>
+    <string name="reading_text">Reading</string>
+    <string name="no_text">No text found</string>
+    <string name="cant_read_text">The text can\'t be read</string>
+    <string name="share_clean">Share without details</string>
+    <string name="cant_clean">The details of these can\'t be removed, so nothing is shared</string>
+    <string name="some_not_clean">Videos and GIFs are left out, their details can\'t be removed</string>
+    <string name="remove_details">Remove details</string>
+    <string name="clean_text">This changes the photos themselves. It can\'t be undone.</string>
+    <string name="only_location">Only the location</string>
+    <string name="everything">Everything, also date, camera and the video of motion photos</string>
+    <string name="not_all_cleaned">Not all were changed. This works for JPEG, PNG and WebP; everything can only be removed from JPEG.</string>
+    <string name="make_smaller">Make smaller</string>
+    <string name="smaller_text">This changes the JPEG photos themselves. It can\'t be undone.</string>
+    <string name="same_quality">Same quality</string>
+    <string name="good_quality">Smaller, still good quality</string>
+    <string name="saved_bytes">%s less</string>
+    <string name="look_around">Look around</string>
+    <string name="look_by_phone">Look by moving the phone</string>
+    <string name="look_by_finger">Look by finger</string>
+    <string name="widget_name">Photo</string>
+    <string name="widget_text">One of your favorites, or the newest photo</string>
+    <plurals name="duplicates_sum">
+        <item quantity="one">%1$,d copy to delete, %2$s</item>
+        <item quantity="other">%1$,d copies to delete, %2$s</item>
+    </plurals>
+    <plurals name="cleaned">
+        <item quantity="one">Removed from %,d photo</item>
+        <item quantity="other">Removed from %,d photos</item>
+    </plurals>
+
     <string name="taken">Taken</string>
     <string name="folder">Folder</string>
     <string name="size">Size</string>

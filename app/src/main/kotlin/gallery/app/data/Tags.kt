@@ -32,6 +32,7 @@ class Tags(context: Context) {
         }
     }
 
+    @Synchronized
     private fun change(changes: Map<String, Set<String>>) {
         all = (all + changes).filterValues { it.isNotEmpty() }
         store.edit {

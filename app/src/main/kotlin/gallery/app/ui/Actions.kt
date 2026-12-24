@@ -3,9 +3,11 @@ package gallery.app.ui
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
@@ -43,17 +45,31 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.print.PrintHelper
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Folder
+import gallery.app.data.JpegOptim
 import gallery.app.data.Photo
 import gallery.app.data.Place
 import gallery.app.data.canHold
 import gallery.app.data.canTurn
+import gallery.app.data.cleanCopy
 import gallery.app.data.foldersOf
+import gallery.app.data.readSource
+import gallery.app.data.readText
+import gallery.app.data.removeLocation
+import gallery.app.data.replaceContent
+import gallery.app.data.sizeName
+import gallery.app.data.strippedJpeg
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Short messages at the bottom; a new one replaces the one before
 class Messages(private val scope: CoroutineScope, private val host: SnackbarHostState, private val undoLabel: String) {
@@ -76,13 +92,25 @@ sealed interface Ask {
     class Rename(val photo: Photo) : Ask
     class DeleteForever(val photos: List<Photo>) : Ask
     class Details(val photo: Photo) : Ask
+    class Clean(val photos: List<Photo>) : Ask
+    class Smaller(val photos: List<Photo>) : Ask
+    class Collage(val photos: List<Photo>) : Ask
+    class Tag(val photos: List<Photo>) : Ask
+    class FoundText(val photo: Photo) : Ask
+}
+
+// A screen on top of the others
+sealed interface Open {
+    class Edit(val photo: Photo) : Open
+    class Trim(val video: Photo) : Open
+    class Panorama(val photo: Photo) : Open
+    data object Duplicates : Open
 }
 
 class PhotoActions(private val app: GalleryApp, private val context: Context, val messages: Messages) {
     var ask by mutableStateOf<Ask?>(null)
 
-    // Open in the editor
-    var editing by mutableStateOf<Photo?>(null)
+    var open by mutableStateOf<Open?>(null)
     private val changes get() = app.changes
 
     private fun text(id: Int) = context.getString(id)
@@ -138,9 +166,11 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         }
     }
 
-    fun share(photos: List<Photo>) {
-        val uris = ArrayList(photos.map { it.uri })
-        val type = photos.map { it.mime }.distinct().singleOrNull() ?: photos.map { it.mime.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+    fun share(photos: List<Photo>) = send(photos.map { it.uri }, photos.map { it.mime })
+
+    private fun send(list: List<Uri>, types: List<String>) {
+        val uris = ArrayList(list)
+        val type = types.distinct().singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
         } else {
@@ -149,6 +179,74 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         intent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = clipOf(uris)
         start(Intent.createChooser(intent, null))
+    }
+
+    // Without place, camera and date. What can't be cleaned is left out rather than shared as it is.
+    fun shareClean(photos: List<Photo>) = work {
+        val clean = withContext(Dispatchers.IO) {
+            val folder = File(context.cacheDir, "share")
+            // Those of last time; the other app has them by now
+            folder.deleteRecursively()
+            photos.mapIndexedNotNull { i, photo -> cleanCopy(app, photo, File(folder, "$i")) }
+        }
+        if (clean.size < photos.size) {
+            messages.show(text(if (clean.isEmpty()) R.string.cant_clean else R.string.some_not_clean))
+        }
+        if (clean.isNotEmpty()) {
+            send(clean.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) }, clean.map { if (it.extension == "png") "image/png" else "image/jpeg" })
+        }
+    }
+
+    fun clean(photos: List<Photo>, everything: Boolean) = work {
+        val can = photos.filter { if (everything) it.mime == "image/jpeg" else it.canTurn() }
+        val folder = File(app.cacheDir, "clean").apply { mkdirs() }
+        val done = if (can.isEmpty()) 0 else app.changes.edit(can) { photo ->
+            if (everything) {
+                val clean = app.changes.openOriginal(photo.uri).use { strippedJpeg(it.readBytes(), File(folder, "clean.jpg")) }
+                clean != null && replaceContent(app, app.changes, photo, clean, File(folder, "backup.jpg"))
+            } else {
+                app.changes.changeExif(photo.uri, ::removeLocation)
+            }
+        } ?: return@work
+        withContext(Dispatchers.IO) { folder.deleteRecursively() }
+        messages.show(if (done == photos.size) count(R.plurals.cleaned, done) else text(R.string.not_all_cleaned))
+    }
+
+    fun makeSmaller(photos: List<Photo>, quality: Int) = work {
+        val jpegs = photos.filter { it.mime == "image/jpeg" }
+        var saved = 0L
+        val done = if (jpegs.isEmpty()) 0 else app.changes.edit(jpegs) { photo ->
+            val bytes = JpegOptim.optimize(app, app.changes, photo, quality)
+            saved += bytes ?: 0
+            bytes != null
+        } ?: return@work
+        messages.show(if (done == 0) text(R.string.not_changed) else context.getString(R.string.saved_bytes, sizeName(saved)))
+    }
+
+    fun print(photo: Photo) = work {
+        val image = withContext(Dispatchers.IO) {
+            try {
+                readSource(app, photo.uri, photo.mime, 12_000_000).bitmap
+            } catch (e: IOException) {
+                Log.w("Gallery", "Can't print this", e)
+                null
+            } catch (e: RuntimeException) {
+                Log.w("Gallery", "Can't print this", e)
+                null
+            }
+        }
+        if (image == null) {
+            messages.show(text(R.string.cant_open))
+        } else {
+            PrintHelper(context).apply { scaleMode = PrintHelper.SCALE_MODE_FIT }.printBitmap(photo.name, image)
+        }
+    }
+
+    fun saveFrame(video: Photo, at: Long) = work { messages.show(text(if (gallery.app.data.saveFrame(app, app.changes, video, at)) R.string.frame_saved else R.string.not_saved)) }
+
+    fun copyText(words: String) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, words))
+        ask = null
     }
 
     fun openWith(photo: Photo) =
@@ -216,7 +314,42 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
                 close()
             },
         )
-        is Ask.Details -> DetailsBox(ask.photo, actions, close)
+        is Ask.Details -> DetailsBox(ask.photo, app.tags.of(ask.photo), actions, close)
+        is Ask.Clean -> ChoiceBox(R.string.remove_details, R.string.clean_text, listOf(R.string.only_location, R.string.everything), close) {
+            actions.clean(ask.photos, everything = it == 1)
+        }
+        is Ask.Smaller -> ChoiceBox(R.string.make_smaller, R.string.smaller_text, listOf(R.string.same_quality, R.string.good_quality), close) {
+            actions.makeSmaller(ask.photos, if (it == 0) -1 else 85)
+        }
+        is Ask.Collage -> CollageBox(app, ask.photos, actions.messages, close)
+        is Ask.Tag -> TagsBox(app.tags, ask.photos, close)
+        is Ask.FoundText -> {
+            var found by remember { mutableStateOf<String?>(null) }
+            val failed = stringResource(R.string.cant_read_text)
+            LaunchedEffect(ask) {
+                val text = readText(app, ask.photo)
+                if (text == null) {
+                    actions.messages.show(failed)
+                    close()
+                }
+                found = text
+            }
+            FoundTextBox(found, actions::copyText, close)
+        }
+    }
+}
+
+@Composable
+private fun ChoiceBox(title: Int, text: Int, choices: List<Int>, onClose: () -> Unit, onChoose: (Int) -> Unit) {
+    ActionBox(stringResource(title), stringResource(text), onClose, listOf(Action(stringResource(R.string.cancel), onClick = onClose))) {
+        Column {
+            choices.forEachIndexed { i, choice ->
+                BoxRow(stringResource(choice), null) {
+                    onClose()
+                    onChoose(i)
+                }
+            }
+        }
     }
 }
 

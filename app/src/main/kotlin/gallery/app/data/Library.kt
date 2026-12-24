@@ -92,6 +92,9 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    // For the widget, which has no screen that waits for them
+    suspend fun load(): List<Photo> = withContext(Dispatchers.IO) { queryAll(context.contentResolver) }?.first.orEmpty()
+
     // Shown at once, before Android has reported the change
     fun replace(change: (Photo) -> Photo?) {
         photos = photos?.mapNotNull(change)
