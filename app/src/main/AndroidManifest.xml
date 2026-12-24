@@ -34,7 +34,7 @@
         android:theme="@style/Theme.Gallery">
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density|colorMode"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
@@ -50,7 +50,7 @@
         <!-- For other apps: each gets a window of its own, so it goes back to where it came from -->
         <activity
             android:name=".OutsideActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density|colorMode"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

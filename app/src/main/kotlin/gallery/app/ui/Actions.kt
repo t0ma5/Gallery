@@ -6,7 +6,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -46,9 +49,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.print.PrintHelper
 import gallery.app.GalleryApp
 import gallery.app.R
+import gallery.app.data.Clip
 import gallery.app.data.Folder
 import gallery.app.data.JpegOptim
 import gallery.app.data.Photo
@@ -135,7 +140,11 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         }
     }
 
-    // Android asks by itself and says that it can't be undone
+    // Android asks by itself, unless it was told not to
+    fun askDelete(photos: List<Photo>) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(context)) ask = Ask.DeleteForever(photos) else deleteForever(photos)
+    }
+
     fun deleteForever(photos: List<Photo>) = work {
         val done = changes.delete(photos)
         if (done.isNotEmpty()) {
@@ -203,7 +212,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         val done = if (can.isEmpty()) 0 else app.changes.edit(can) { photo ->
             if (everything) {
                 val clean = app.changes.openOriginal(photo.uri).use { strippedJpeg(it.readBytes(), File(folder, "clean.jpg")) }
-                clean != null && replaceContent(app, app.changes, photo, clean, File(folder, "backup.jpg"))
+                clean != null && replaceContent(app, app.changes, photo.uri, clean, File(folder, "backup.jpg"))
             } else {
                 app.changes.changeExif(photo.uri, ::removeLocation)
             }
@@ -244,6 +253,8 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun saveFrame(video: Photo, at: Long) = work { messages.show(text(if (gallery.app.data.saveFrame(app, app.changes, video, at)) R.string.frame_saved else R.string.not_saved)) }
 
+    fun saveClip(photo: Photo, clip: Clip) = work { messages.show(text(if (gallery.app.data.saveClip(app, app.changes, photo, clip)) R.string.saved else R.string.not_saved)) }
+
     fun copyText(words: String) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, words))
         ask = null
@@ -281,9 +292,13 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
     val context = LocalContext.current
     // Android's own question before photos are changed
     val launcher = rememberLauncherForActivityResult(StartIntentSenderForResult()) { app.changes.answer(it.resultCode == android.app.Activity.RESULT_OK) }
-    DisposableEffect(launcher) {
-        val launch = { sender: android.content.IntentSender -> launcher.launch(IntentSenderRequest.Builder(sender).build()) }
+    val launch = remember(launcher) { { sender: IntentSender -> launcher.launch(IntentSenderRequest.Builder(sender).build()) } }
+    // Each time the activity comes to the front: a photo that another app opened has an activity of its own, which asks too
+    LifecycleResumeEffect(launch) {
         app.changes.launch = launch
+        onPauseOrDispose { }
+    }
+    DisposableEffect(launch) {
         onDispose {
             if (app.changes.launch === launch) app.changes.launch = null
         }
@@ -364,7 +379,7 @@ private fun FolderBox(all: List<Photo>, ask: Ask.Move, onClose: () -> Unit, onPi
     }
     var newName by rememberSaveable { mutableStateOf<String?>(null) }
     val name = newName
-    val volume = ask.photos.map { it.volume }.distinct().singleOrNull() ?: android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY
+    val volume = ask.photos.map { it.volume }.distinct().singleOrNull() ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
     val make = { onPick(Place(volume, "Pictures/${fileName(name.orEmpty())}/")) }
     ActionBox(
         stringResource(if (ask.copy) R.string.copy_to else R.string.move_to),

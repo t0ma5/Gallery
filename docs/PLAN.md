@@ -50,3 +50,24 @@ A step is done when its tests are green on GitHub. "Phone" means that only a rea
 - **Compose, one activity**, no database for photos: Android's index is the source, read again when it changes.
 - **Coil** loads pictures, **Telephoto** zooms them in tiles, **Media3** plays videos. Grid pictures come from Android's own thumbnails.
 - **Newest stable libraries**, alphas only where nothing else exists.
+- **Android asks before each change** of photos that this app didn't make. "Change without asking" in the menu opens the
+  setting that turns that off (Android 12 and up).
+- **Moving goes to DCIM and Pictures only**, videos also to Movies: Android lets apps write nowhere else.
+  To or from an SD card a photo is copied, checked and then put in the bin.
+- **The editor keeps steps, not pixels**: undo has no limit, and the photo is encoded once. Only turning a JPEG, PNG or WebP
+  changes no pixels at all. Above 50 megapixels the result is saved smaller. Ultra HDR and the video of a motion photo are lost
+  in the edited photo, so saving a copy comes first. HEIC, AVIF and JPEG XL are saved as a JPEG copy.
+- **Sharing without details** makes a copy. JPEG keeps its pixels, others are drawn anew. Videos and GIFs can't be cleaned
+  and are left out.
+- **Tags** belong to the place and name of a file. They go along when this app moves or renames it, not when another app does.
+- **App lock** covers this app and its widget. Other apps still see the photos.
+- **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
+- **Text in photos** runs in a process of its own, as in Tomato Gallery, and ends a minute later.
+
+## Left out or not finished
+
+- Stacks and the folder tree, see the table.
+- Locked single folders with a password of their own: hidden folders ask for the app lock instead.
+- Zooming in while drawing in the editor.
+- Removing the location from videos.
+- Double tap to skip 10 seconds in videos: a double tap zooms, as with photos.

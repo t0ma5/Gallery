@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import kotlin.concurrent.thread
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -38,6 +39,8 @@ import org.robolectric.shadows.ShadowLog
 abstract class ScreenTest {
     protected lateinit var media: FakeMedia
 
+    private var watcher: Thread? = null
+
     // The app reads the photos as soon as it starts, so they must be there before
     @get:Rule(order = 0)
     val phone = object : ExternalResource() {
@@ -45,10 +48,30 @@ abstract class ScreenTest {
             media = Robolectric.buildContentProvider(FakeMedia::class.java).create(MediaStore.AUTHORITY).get()
             shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO)
             ShadowLog.stream = System.out
+            // What a test does that hangs
+            val main = Thread.currentThread()
+            watcher = thread(isDaemon = true) {
+                try {
+                    Thread.sleep(16_000)
+                    repeat(6) {
+                        println("SLOW main: " + main.stackTrace.take(45).joinToString(" < "))
+                        Thread.sleep(300)
+                    }
+                    Thread.getAllStackTraces().filterKeys { "Dispatcher" in it.name }.forEach { (thread, stack) ->
+                        println("SLOW ${thread.name}: " + stack.take(25).joinToString(" < "))
+                    }
+                } catch (_: InterruptedException) {
+                    // The test is over
+                }
+            }
             fill()
             // Robolectric's own drawing code must not start on several background threads at once
             BitmapFactory.decodeFile(media.file(1).path)
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(media.file(1)))
+        }
+
+        override fun after() {
+            watcher?.interrupt()
         }
     }
 

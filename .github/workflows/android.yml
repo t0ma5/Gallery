@@ -104,6 +104,11 @@ jobs:
         run: rm -f keystore.jks keystore.properties
       - name: Name the APK
         run: mkdir dist && cp app/build/outputs/apk/release/app-release.apk "dist/Gallery_0.1.${GITHUB_RUN_NUMBER}.apk"
+      - name: Check that the app can't go online
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump permissions dist/*.apk | tee permissions.txt
+          grep -q MANAGE_MEDIA permissions.txt
+          ! grep -E "INTERNET|NETWORK|WIFI|MANAGE_EXTERNAL|gms|AD_ID" permissions.txt
       - name: Upload the APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

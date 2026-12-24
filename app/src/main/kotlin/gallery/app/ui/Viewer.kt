@@ -46,18 +46,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
 import gallery.app.R
+import gallery.app.data.Clip
 import gallery.app.data.Extras
 import gallery.app.data.MotionPhoto
 import gallery.app.data.Photo
 import gallery.app.data.Settings
 import gallery.app.data.canTurn
 import gallery.app.data.picture
+import gallery.app.data.thumb
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -87,6 +94,8 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
     val down = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var isPlaying by rememberSaveable { mutableStateOf(false) }
+    // The motion photo that is open, to save its video
+    var motion by remember { mutableStateOf<Pair<Long, Clip>?>(null) }
     // Where the video is, to save that picture of it
     val videoPlace = remember { longArrayOf(0) }
     val toggle = {
@@ -150,7 +159,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
             if (item.isVideo) {
                 VideoPage(item, isShown, showBars, settings.muted, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
             } else {
-                PhotoPage(item, isShown, showBars, settings, toggle) { actions.open = Open.Panorama(item) }
+                PhotoPage(item, isShown, showBars, settings, toggle, { motion = item.id to it }) { actions.open = Open.Panorama(item) }
             }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
@@ -168,6 +177,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                             Choice(R.string.rotate) { actions.turn(listOf(photo)) }.takeIf { isOurs && !photo.isVideo },
                             Choice(R.string.trim) { actions.open = Open.Trim(photo) }.takeIf { isOurs && photo.isVideo },
                             Choice(R.string.save_frame) { actions.saveFrame(photo, videoPlace[0]) }.takeIf { isOurs && photo.isVideo },
+                            Choice(R.string.save_motion) { motion?.let { actions.saveClip(photo, it.second) } }.takeIf { isOurs && motion?.first == photo.id },
                             Choice(R.string.text_in_photo) { actions.ask = Ask.FoundText(photo) }.takeIf { !photo.isVideo },
                             Choice(R.string.slideshow) {
                                 showBars = false
@@ -213,7 +223,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
 }
 
 @Composable
-private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, settings: Settings, onTap: () -> Unit, onPanorama: () -> Unit) {
+private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, settings: Settings, onTap: () -> Unit, onMotion: (Clip) -> Unit, onPanorama: () -> Unit) {
     val context = LocalContext.current
     val label = stringResource(R.string.photo_label, photo.name)
     val extras by produceState<Extras?>(null, photo.uri, photo.modified) {
@@ -223,17 +233,30 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
     }
     var video by remember(photo.id) { mutableStateOf<Uri?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(isShown) {
-        if (!isShown) video = null
+    var hasFailed by remember(photo.uri, photo.modified) { mutableStateOf(false) }
+    LaunchedEffect(isShown, extras) {
+        if (!isShown) video = null else extras?.clip?.let(onMotion)
     }
-    Box(Modifier.fillMaxSize(), Alignment.Center) {
+    Box(Modifier.fillMaxSize().semantics { contentDescription = label }, Alignment.Center) {
         ZoomableAsyncImage(
-            remember(photo.uri, photo.modified) { photo.picture() },
-            label,
+            remember(photo.uri, photo.modified) {
+                // Until the whole photo is read, its small picture from the grid is there
+                val cache = SingletonImageLoader.get(context).memoryCache
+                val small = listOf(512, 256).map { MemoryCache.Key(photo.thumb(it).key) }.firstOrNull { cache?.get(it) != null }
+                ImageRequest.Builder(context)
+                    .data(photo.picture())
+                    .placeholderMemoryCacheKey(small)
+                    .listener(onError = { _, _ -> hasFailed = true })
+                    .build()
+            },
+            null,
             Modifier.fillMaxSize(),
             state = rememberZoomableImageState(rememberZoomableState(ZoomSpec(maxZoomFactor = MAX_ZOOM))),
             onClick = { onTap() },
         )
+        if (hasFailed) {
+            Caps(stringResource(R.string.cant_show), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         video?.let { uri ->
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 VideoPlayer(uri, null, false, settings.muted, {}, Modifier.clickable { video = null }, label, {}) { video = null }

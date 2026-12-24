@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -117,11 +118,13 @@ fun GalleryScreens(
     val actions = rememberPhotoActions(app, messages)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
-            when {
-                single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
-                single != null -> Outside(app, single, actions, onClose)
-                app.library.access == Access.NONE -> AskAccess(app.library)
-                else -> Browse(app, actions, pick, onPicked, start) { start = null }
+            Box(Modifier.fillMaxSize().quietIf(actions.open != null)) {
+                when {
+                    single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
+                    single != null -> Outside(app, single, actions, onClose)
+                    app.library.access == Access.NONE -> AskAccess(app.library)
+                    else -> Browse(app, actions, pick, onPicked, start) { start = null }
+                }
             }
             val close = { actions.open = null }
             when (val open = actions.open) {
@@ -136,6 +139,9 @@ fun GalleryScreens(
         }
     }
 }
+
+// Something covers it: a screen reader must not read it
+private fun Modifier.quietIf(isCovered: Boolean) = if (isCovered) clearAndSetSemantics { } else this
 
 // The photo another app opened. When the media index knows it, swiping goes on through its folder.
 @Composable
@@ -235,7 +241,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     // Each list keeps its own place
     holder.SaveableStateProvider(place) {
         val grid = rememberLazyGridState()
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().quietIf(openId != null).statusBarsPadding()) {
             when {
                 chosen.isNotEmpty() -> ChosenRow(photos, chosen, inBin, pick, actions, onPicked, clear) { selected = ids.toSet() }
                 search != null -> SearchRow(search, { words = it }) { words = null }
@@ -363,7 +369,7 @@ private fun ChosenRow(
                     actions.restore(chosen)
                     onClear()
                 })
-                IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { actions.ask = Ask.DeleteForever(chosen) })
+                IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { actions.askDelete(chosen) })
             }
             else -> {
                 IconAction(R.drawable.ic_share, stringResource(R.string.share), { actions.share(chosen) })
@@ -422,7 +428,7 @@ private fun MainMenu(
         when {
             inBin -> listOf(
                 Choice(R.string.restore_all) { actions.restore(bin) },
-                Choice(R.string.empty_bin) { actions.ask = Ask.DeleteForever(bin) },
+                Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
             isPicking -> listOf(Choice(R.string.sort_by, action = onSort))
             folder != null -> listOf(

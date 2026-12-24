@@ -5,6 +5,8 @@ import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -89,9 +93,21 @@ fun VideoPage(
         if (isShown) onPlace(0) else isOpen = false
     }
     val zoom = rememberZoomableState()
+    var isFast by remember { mutableStateOf(false) }
     val label = stringResource(R.string.video_label, video.name, clockTime(video.duration))
     if (isOpen && isShown) {
-        VideoPlayer(video.uri, video, showBars, isMuted, onMuted, Modifier.zoomable(zoom, onClick = { onTap() }), label, onOpenWith, onPlace)
+        VideoPlayer(video.uri, video, showBars, isMuted, onMuted, Modifier
+            // The long press begins it, lifting the finger ends it
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                    } while (event.changes.any { it.pressed })
+                    isFast = false
+                }
+            }
+            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast)
         return
     }
     Box(Modifier.fillMaxSize().zoomable(zoom, onClick = { onTap() }).semantics { contentDescription = label }, Alignment.Center) {
@@ -120,6 +136,8 @@ fun VideoPlayer(
     label: String,
     onOpenWith: () -> Unit,
     onPlace: (Long) -> Unit = {},
+    // While a finger holds it
+    isFast: Boolean = false,
     onEnd: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -176,7 +194,7 @@ fun VideoPlayer(
         // A muted video must not stop the music that is playing
         player.setAudioAttributes(Sound, !isMuted)
     }
-    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
+    LaunchedEffect(player, speed, isFast) { player.setPlaybackSpeed(if (isFast) 2f else speed) }
     LaunchedEffect(player, isPlaying) {
         while (isPlaying) {
             place = player.currentPosition
@@ -193,6 +211,11 @@ fun VideoPlayer(
             AndroidView({ TextureView(it) }, Modifier.aspectRatio(ratio.coerceIn(0.1f, 10f)), onRelease = { player.clearVideoTextureView(it) }, update = { player.setVideoTextureView(it) })
             if (!hasPicture && photo != null) {
                 AsyncImage(remember(photo.uri, photo.modified) { photo.thumb(1024) }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+        }
+        if (isFast) {
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp).background(Color(0x99111111)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Text("2×", color = Color(0xFFE6E6E6), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (hasFailed) {

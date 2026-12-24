@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -140,12 +141,24 @@ class Changes(private val context: Context, private val library: Library, privat
 
     fun refresh() = library.refresh()
 
-    fun changeExif(uri: Uri, change: (ExifInterface) -> Unit): Boolean = resolver.openFileDescriptor(uri, "rw")?.use { file ->
-        val exif = ExifInterface(file.fileDescriptor)
-        change(exif)
-        exif.saveAttributes()
-        true
-    } ?: false
+    // The pixels stay as they are. The photo is only replaced once its new version is complete.
+    fun changeExif(uri: Uri, change: (ExifInterface) -> Unit): Boolean {
+        val folder = File(context.cacheDir, "exif").apply { mkdirs() }
+        val work = File.createTempFile("new", null, folder)
+        val backup = File.createTempFile("old", null, folder)
+        try {
+            openOriginal(uri).use { input -> work.outputStream().use { input.copyTo(it) } }
+            ExifInterface(work).apply {
+                change(this)
+                saveAttributes()
+            }
+            replaceContent(context, this, uri, work, backup)
+            return true
+        } finally {
+            work.delete()
+            backup.delete()
+        }
+    }
 
     fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? = create(name, photo.mime, place, photo.taken) { output ->
         val copied = openOriginal(photo.uri).use { it.copyTo(output) }

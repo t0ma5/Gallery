@@ -21,6 +21,7 @@ import gallery.app.data.tagsIn
 import gallery.app.data.withoutGps
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -151,9 +152,30 @@ class ToolsTest : ScreenTest() {
     }
 
     @Test
+    fun `the video of a motion photo is found and saved`() {
+        waitForPhotos()
+        val video = byteArrayOf(0, 0, 0, 24) + "ftypmp42".toByteArray() + ByteArray(5000) { 7 }
+        val file = media.file(6)
+        ExifInterface(file).apply {
+            setAttribute(ExifInterface.TAG_XMP, "<x GCamera:MicroVideo=\"1\" GCamera:MicroVideoOffset=\"${video.size}\"/>")
+            saveAttributes()
+        }
+        file.appendBytes(video)
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("PLAY MOTION PHOTO").fetchSemanticsNodes().isNotEmpty() }
+        picture("motion")
+        menu("Save the motion video")
+        rule.waitUntil(5_000) { app.library.photos?.size == 22 }
+        val saved = media.rows.last()
+        assertEquals("IMG_5_motion.mp4", saved[MediaColumns.DISPLAY_NAME])
+        assertArrayEquals(video, media.file(saved[MediaColumns._ID] as Long).readBytes())
+    }
+
+    @Test
     fun `the slideshow hides the bars`() {
         waitForPhotos()
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
+        rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         menuStill("Slideshow")
         rule.onNodeWithContentDescription("Details").assertDoesNotExist()

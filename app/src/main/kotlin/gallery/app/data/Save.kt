@@ -123,7 +123,7 @@ private suspend fun savePixels(context: Context, changes: Changes, photo: Photo,
             changes.refresh()
             return if (uri != null) SaveResult.SAVED else SaveResult.FAILED
         }
-        return resultOf(changes.edit(listOf(photo)) { replaceContent(context, changes, it, result, backup) })
+        return resultOf(changes.edit(listOf(photo)) { replaceContent(context, changes, it.uri, result, backup) })
     } finally {
         result.delete()
         backup.delete()
@@ -137,9 +137,9 @@ private fun resultOf(count: Int?) = when (count) {
 }
 
 // When the phone is full or the app is stopped by an error in the middle, the original comes back
-fun replaceContent(context: Context, changes: Changes, photo: Photo, content: File, backup: File): Boolean {
-    backup.outputStream().use { output -> changes.openOriginal(photo.uri).use { it.copyTo(output) } }
-    fun write(from: File) = (context.contentResolver.openOutputStream(photo.uri, "wt") ?: throw IOException("Can't write ${photo.uri}")).use { output ->
+fun replaceContent(context: Context, changes: Changes, uri: Uri, content: File, backup: File): Boolean {
+    backup.outputStream().use { output -> changes.openOriginal(uri).use { it.copyTo(output) } }
+    fun write(from: File) = (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Can't write $uri")).use { output ->
         from.inputStream().use { it.copyTo(output) }
     }
     try {

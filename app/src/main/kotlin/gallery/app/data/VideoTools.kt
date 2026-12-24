@@ -48,6 +48,17 @@ suspend fun trimVideo(context: Context, changes: Changes, video: Photo, from: Lo
     }
 }
 
+// The video of a motion photo as a file of its own
+suspend fun saveClip(context: Context, changes: Changes, photo: Photo, clip: Clip): Boolean {
+    val file = File(context.cacheDir, "motion/save.mp4")
+    try {
+        val isThere = withContext(Dispatchers.IO) { MotionPhoto.extract(context, photo.uri, clip, file) } != null
+        return isThere && addFile(changes, photo, newName(photo, "motion", "mp4"), "video/mp4", file)
+    } finally {
+        file.delete()
+    }
+}
+
 private suspend fun addFile(changes: Changes, beside: Photo, name: String, mime: String, file: File): Boolean = withContext(Dispatchers.IO) {
     try {
         changes.create(name, mime, placeBeside(beside), beside.taken) { output -> file.inputStream().use { it.copyTo(output) } } != null

@@ -18,12 +18,14 @@ import kotlinx.coroutines.withContext
 
 // The small picture of a photo or a video. Android makes and keeps these itself, far faster than reading the whole file.
 @Immutable
-data class Thumb(val uri: Uri, val modified: Long, val side: Int)
+data class Thumb(val uri: Uri, val modified: Long, val side: Int) {
+    val key get() = "$uri/$modified/$side"
+}
 
 fun Photo.thumb(side: Int) = Thumb(uri, modified, side)
 
 class ThumbKeyer : Keyer<Thumb> {
-    override fun key(data: Thumb, options: Options) = "${data.uri}/${data.modified}/${data.side}"
+    override fun key(data: Thumb, options: Options) = data.key
 }
 
 class ThumbFetcher(private val thumb: Thumb, private val options: Options) : Fetcher {
