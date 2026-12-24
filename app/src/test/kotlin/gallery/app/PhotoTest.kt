@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-fun testPhoto(id: Long, taken: LocalDateTime, folder: String = "Camera", name: String = "IMG_$id.jpg", mime: String = "image/jpeg") = Photo(
+fun testPhoto(id: Long, taken: LocalDateTime = LocalDateTime.of(2026, 12, 24, 12, 0), folder: String = "Camera", name: String = "IMG_$id.jpg", mime: String = "image/jpeg") = Photo(
     id, Uri.parse("content://media/external/images/media/$id"), name, folder.hashCode().toLong(), folder, "DCIM/$folder/", "external_primary", mime,
     taken.toInstant(ZoneOffset.UTC).toEpochMilli(), taken.toEpochSecond(ZoneOffset.UTC), 1000, 100, 100, 0, false,
 )
