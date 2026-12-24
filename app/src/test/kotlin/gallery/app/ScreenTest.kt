@@ -34,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowEnvironment
 import org.robolectric.shadows.ShadowLog
 
 // Runs the real app without a phone, and saves pictures of it in build/screenshots
@@ -51,6 +52,8 @@ abstract class ScreenTest {
             shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)
             ShadowLog.stream = System.out
             IdlingPolicies.setMasterPolicyTimeout(20, TimeUnit.SECONDS)
+            // Android looks at the first storage of the phone to tell whether an app may see all files; Robolectric has none
+            ShadowEnvironment.addExternalDir("phone")
             setAllFiles(false)
             // The question for it has a test of its own
             ApplicationProvider.getApplicationContext<GalleryApp>().settings.askedAll = true
