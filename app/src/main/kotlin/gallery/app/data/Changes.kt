@@ -137,7 +137,7 @@ class Changes(private val context: Context, private val library: Library, privat
             isRenamed
         }
 
-    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it.uri) { exif -> exif.rotate(degrees) } }
+    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it.uri) { exif -> exif.turn(degrees) } }
 
     fun refresh() = library.refresh()
 
@@ -208,4 +208,13 @@ class Changes(private val context: Context, private val library: Library, privat
         }
         return uri
     }
+}
+
+// ExifInterface leaves a photo as it is when it doesn't say which side is up, as in most screenshots
+fun ExifInterface.turn(degrees: Int, isMirrored: Boolean = false) {
+    if (getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) !in ExifInterface.ORIENTATION_NORMAL..ExifInterface.ORIENTATION_ROTATE_270) {
+        setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+    }
+    if (isMirrored) flipHorizontally()
+    rotate(degrees)
 }

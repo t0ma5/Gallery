@@ -89,10 +89,7 @@ suspend fun saveEdit(context: Context, changes: Changes, photo: Photo, edit: Edi
 }
 
 private suspend fun saveTurned(changes: Changes, photo: Photo, edit: Edit, isCopy: Boolean): SaveResult {
-    val turn = { exif: ExifInterface ->
-        if (edit.isMirrored) exif.flipHorizontally()
-        exif.rotate(edit.turns * 90)
-    }
+    val turn = { exif: ExifInterface -> exif.turn(edit.turns * 90, edit.isMirrored) }
     if (!isCopy) {
         return resultOf(changes.edit(listOf(photo)) { changes.changeExif(it.uri, turn) })
     }

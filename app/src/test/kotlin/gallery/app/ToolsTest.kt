@@ -55,14 +55,11 @@ class ToolsTest : ScreenTest() {
     fun `tags are found by the search and move along`() {
         waitForPhotos()
         longPress("Photo, IMG_5.jpg")
-        standStill {
-            menuStill("Tags")
-            rule.onNodeWithContentDescription("New tag, commas make several").performTextInput("Lake, Summer 24")
-            rule.onNodeWithText("ADD").performClick()
-            rule.mainClock.advanceTimeBy(300)
-            picture("tags")
-            rule.onNodeWithText("DONE").performClick()
-        }
+        menu("Tags")
+        rule.onNodeWithContentDescription("New tag, commas make several").performTextInput("Lake, Summer 24")
+        rule.onNodeWithText("ADD").performClick()
+        picture("tags")
+        rule.onNodeWithText("DONE").performClick()
         rule.onNodeWithContentDescription("Cancel").performClick()
         val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
         assertEquals(setOf("Lake", "Summer 24"), app.tags.of(photo))

@@ -47,12 +47,9 @@ class EditorTest : ScreenTest() {
         rule.onNodeWithContentDescription("Red").performClick()
         rule.onAllNodesWithContentDescription("Photo, IMG_5.jpg").onLast().performTouchInput { swipe(center - Offset(200f, 200f), center + Offset(200f, 100f)) }
         picture("editor-draw")
-        standStill {
-            rule.onNodeWithContentDescription("Text").performClick()
-            rule.mainClock.advanceTimeBy(600)
-            rule.onNodeWithContentDescription("Your text").performTextInput("Hello")
-            rule.onAllNodesWithText("ADD").onLast().performClick()
-        }
+        rule.onNodeWithContentDescription("Text").performClick()
+        rule.onNodeWithContentDescription("Your text").performTextInput("Hello")
+        rule.onAllNodesWithText("ADD").onLast().performClick()
         picture("editor-text")
         rule.onNodeWithContentDescription("Emoji").performClick()
         rule.onNodeWithText("ADD").performClick()
@@ -67,6 +64,19 @@ class EditorTest : ScreenTest() {
         assertEquals("IMG_5_edited.jpg", copy[MediaColumns.DISPLAY_NAME])
         val image = BitmapFactory.decodeFile(media.file(copy[MediaColumns._ID] as Long).path)
         assertEquals(900 to 900, image.width to image.height)
+    }
+
+    @Test
+    fun `only turned and mirrored is saved without touching the pixels`() {
+        waitForPhotos()
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        var result: SaveResult? = null
+        inApp { result = saveEdit(app, app.changes, photo, Edit(turns = 1, isMirrored = true), Painter(null), isCopy = false) }
+        waitFor(20_000) { result != null }
+        assertEquals(SaveResult.SAVED, result)
+        assertEquals(ExifInterface.ORIENTATION_TRANSVERSE, ExifInterface(media.file(photo.id)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+        val image = BitmapFactory.decodeFile(media.file(photo.id).path)
+        assertEquals(1200 to 900, image.width to image.height)
     }
 
     @Test

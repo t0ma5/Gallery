@@ -11,10 +11,7 @@ import android.graphics.ImageDecoder
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
-import android.view.View
-import android.view.ViewGroup
 import android.view.inspector.WindowInspector
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,7 +24,6 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -46,8 +42,6 @@ import org.robolectric.shadows.ShadowLog
 abstract class ScreenTest {
     protected lateinit var media: FakeMedia
 
-    private var watcher: Thread? = null
-
     // The app reads the photos as soon as it starts, so they must be there before
     @get:Rule(order = 0)
     val phone = object : ExternalResource() {
@@ -56,34 +50,10 @@ abstract class ScreenTest {
             shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)
             ShadowLog.stream = System.out
             IdlingPolicies.setMasterPolicyTimeout(20, TimeUnit.SECONDS)
-            // What a test does that hangs
-            val main = Thread.currentThread()
-            watcher = thread(isDaemon = true) {
-                try {
-                    Thread.sleep(16_000)
-                    repeat(12) {
-                        println("SLOW windows: " + WindowInspector.getGlobalWindowViews().joinToString(" ## ") { tell(it) })
-                        Thread.sleep(37)
-                    }
-                    repeat(6) {
-                        println("SLOW main: " + main.stackTrace.take(45).joinToString(" < "))
-                        Thread.sleep(300)
-                    }
-                    Thread.getAllStackTraces().filterKeys { "Dispatcher" in it.name }.forEach { (thread, stack) ->
-                        println("SLOW ${thread.name}: " + stack.take(25).joinToString(" < "))
-                    }
-                } catch (_: InterruptedException) {
-                    // The test is over
-                }
-            }
             fill()
             // Robolectric's own drawing code must not start on several background threads at once
             BitmapFactory.decodeFile(media.file(1).path)
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(media.file(1)))
-        }
-
-        override fun after() {
-            watcher?.interrupt()
         }
     }
 
@@ -100,13 +70,6 @@ abstract class ScreenTest {
         media.add("VID_1.mp4", "DCIM/Camera/", daysAgo(1, 20), "video/mp4", 75_000)
         for (i in 0 until 5) media.add("Screenshot_$i.png", "Pictures/Screenshots/", daysAgo(400 + i.toLong()), "image/png")
         media.add("Old.jpg", "DCIM/Camera/", daysAgo(3), trashed = true)
-    }
-
-    // Which views want a layout, and how large they are
-    private fun tell(view: View): String {
-        val root = (view as? ViewRootForTest)?.let { " pending=${it.hasPendingMeasureOrLayout}" }.orEmpty()
-        val inside = (view as? ViewGroup)?.let { group -> (0 until group.childCount).mapNotNull { group.getChildAt(it) }.joinToString(" ") { tell(it) } }.orEmpty()
-        return "${view.javaClass.simpleName}(${view.width}x${view.height} m${view.measuredWidth}x${view.measuredHeight} asks=${view.isLayoutRequested}$root)[$inside]"
     }
 
     // What the app does in the background comes back to the main thread, which is this one: it must get its turn
@@ -145,15 +108,7 @@ abstract class ScreenTest {
         }
     }
 
-    // A blinking cursor in a dialog never lets the test get idle, so time stands still for it
-    protected fun standStill(block: () -> Unit) {
-        rule.mainClock.autoAdvance = false
-        block()
-        rule.mainClock.advanceTimeBy(600)
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-    }
-
+    // While the clock stands still
     protected fun menuStill(entry: String) {
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.mainClock.advanceTimeBy(600)
@@ -172,7 +127,7 @@ abstract class ScreenTest {
         val file = File(System.getProperty("screenshots")!!, "$name.png").apply { parentFile!!.mkdirs() }
         rule.runOnUiThread {
             // The window in front, for example a menu
-            val view = WindowInspector.getGlobalWindowViews().last()
+            val view = WindowInspector.getGlobalWindowViews().last { it.width > 0 && it.height > 0 }
             val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(image))
             file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }

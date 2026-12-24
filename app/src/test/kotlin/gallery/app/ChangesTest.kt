@@ -1,5 +1,6 @@
 package gallery.app
 
+import android.graphics.BitmapFactory
 import android.provider.MediaStore.MediaColumns
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChangesTest : ScreenTest() {
@@ -82,21 +84,16 @@ class ChangesTest : ScreenTest() {
         waitFor(5_000) { app.library.photos?.count { it.folder == "Screenshots" } == 6 }
         rule.waitForIdle()
         rule.onNodeWithText("1 item moved to Screenshots.").assertIsDisplayed()
-        standStill {
-            menuStill("Rename")
-            rule.onNodeWithText("IMG_5").performTextReplacement("Lake/view")
-            picture("rename")
-            rule.onNodeWithText("RENAME").performClick()
-        }
+        menu("Rename")
+        rule.onNodeWithText("IMG_5").performTextReplacement("Lake/view")
+        picture("rename")
+        rule.onNodeWithText("RENAME").performClick()
         waitFor(5_000) { app.library.photos?.any { it.name == "Lakeview.jpg" } == true }
         rule.waitForIdle()
         menu("Copy to folder")
-        standStill {
-            rule.onNodeWithText("New folder").performClick()
-            rule.mainClock.advanceTimeBy(600)
-            rule.onNodeWithContentDescription("Name of the folder").performTextInput("Trip")
-            rule.onNodeWithText("COPY").performClick()
-        }
+        rule.onNodeWithText("New folder").performClick()
+        rule.onNodeWithContentDescription("Name of the folder").performTextInput("Trip")
+        rule.onNodeWithText("COPY").performClick()
         waitFor(5_000) { app.library.photos?.any { it.path == "Pictures/Trip/" } == true }
         assertEquals(22, app.library.photos?.size)
         val copy = media.rows.last()
@@ -127,9 +124,13 @@ class ChangesTest : ScreenTest() {
     fun `turning a photo keeps its pixels`() {
         waitForPhotos()
         val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        val before = BitmapFactory.decodeFile(media.file(photo.id).path)
+        // It doesn't say which side is up
+        assertEquals(0, ExifInterface(media.file(photo.id)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
         inApp { app.changes.turn(listOf(photo), 90) }
         waitFor(5_000) {
             ExifInterface(media.file(photo.id)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == ExifInterface.ORIENTATION_ROTATE_90
         }
+        assertTrue(before.sameAs(BitmapFactory.decodeFile(media.file(photo.id).path)))
     }
 }
