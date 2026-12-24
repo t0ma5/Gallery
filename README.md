@@ -45,6 +45,7 @@ The plan, the choices behind it and what is missing are in [docs/PLAN.md](docs/P
 
 [GPL-3.0](LICENSE). Parts of others in it:
 
+- Parts of [Simple Gallery](https://github.com/SimpleMobileTools/Simple-Gallery), by way of [Tomato Gallery](https://github.com/t0ma5/tomato-gallery), GPL-3.0
 - The font Montserrat, [SIL Open Font License](docs/OFL.txt)
 - [jpegoptim](https://github.com/tjko/jpegoptim), GPL-3.0, and [mozjpeg](https://github.com/mozilla/mozjpeg), [BSD style](app/src/main/cpp/mozjpeg-LICENSE.md)
 - The 360° view from [ReFra](https://github.com/IacobIonut01/ReFra), Apache-2.0
