@@ -8,9 +8,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
+import android.view.View
+import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,11 +24,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.IdlingPolicies
 import java.io.File
-import kotlin.concurrent.thread
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.launch
+import kotlin.concurrent.thread
 import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -58,6 +61,10 @@ abstract class ScreenTest {
             watcher = thread(isDaemon = true) {
                 try {
                     Thread.sleep(16_000)
+                    repeat(12) {
+                        println("SLOW windows: " + WindowInspector.getGlobalWindowViews().joinToString(" ## ") { tell(it) })
+                        Thread.sleep(37)
+                    }
                     repeat(6) {
                         println("SLOW main: " + main.stackTrace.take(45).joinToString(" < "))
                         Thread.sleep(300)
@@ -95,8 +102,21 @@ abstract class ScreenTest {
         media.add("Old.jpg", "DCIM/Camera/", daysAgo(3), trashed = true)
     }
 
+    // Which views want a layout, and how large they are
+    private fun tell(view: View): String {
+        val root = (view as? ViewRootForTest)?.let { " pending=${it.hasPendingMeasureOrLayout}" }.orEmpty()
+        val inside = (view as? ViewGroup)?.let { group -> (0 until group.childCount).mapNotNull { group.getChildAt(it) }.joinToString(" ") { tell(it) } }.orEmpty()
+        return "${view.javaClass.simpleName}(${view.width}x${view.height} m${view.measuredWidth}x${view.measuredHeight} asks=${view.isLayoutRequested}$root)[$inside]"
+    }
+
+    // What the app does in the background comes back to the main thread, which is this one: it must get its turn
+    protected fun waitFor(millis: Long, condition: () -> Boolean) = rule.waitUntil(millis) {
+        shadowOf(Looper.getMainLooper()).idle()
+        condition()
+    }
+
     protected fun waitForPhotos(count: Int = 21) {
-        rule.waitUntil(20_000) { app.library.photos?.size == count }
+        waitFor(20_000) { app.library.photos?.size == count }
         rule.waitForIdle()
         // Yes to every question of Android
         rule.runOnUiThread { app.changes.launch = { app.changes.answer(true) } }

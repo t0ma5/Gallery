@@ -35,11 +35,11 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithText("2 SELECTED").assertIsDisplayed()
         picture("chosen")
         rule.onNodeWithContentDescription("Delete").performClick()
-        rule.waitUntil(5_000) { app.library.photos?.size == 19 }
+        waitFor(5_000) { app.library.photos?.size == 19 }
         rule.onNodeWithText("2 moved to the bin").assertIsDisplayed()
         picture("undo")
         rule.onNodeWithText("Undo").performClick()
-        rule.waitUntil(5_000) { app.library.photos?.size == 21 }
+        waitFor(5_000) { app.library.photos?.size == 21 }
         rule.waitForIdle()
         menu("Bin")
         rule.onNodeWithContentDescription("Photo, Old.jpg").assertIsDisplayed()
@@ -48,7 +48,7 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithText("1 item will be gone for good.").assertIsDisplayed()
         picture("empty")
         rule.onNodeWithText("DELETE").performClick()
-        rule.waitUntil(5_000) { app.library.bin.isEmpty() }
+        waitFor(5_000) { app.library.bin.isEmpty() }
         rule.waitForIdle()
         rule.onNodeWithText("THE BIN IS EMPTY").assertIsDisplayed()
         assertEquals(listOf("create_trash_request", "create_trash_request", "create_delete_request"), media.asked)
@@ -78,8 +78,8 @@ class ChangesTest : ScreenTest() {
         menu("Move to folder")
         picture("move")
         rule.onNodeWithText("Screenshots").performClick()
-        rule.waitUntil(5_000) { column("IMG_5.jpg", MediaColumns.RELATIVE_PATH) == "Pictures/Screenshots/" }
-        rule.waitUntil(5_000) { app.library.photos?.count { it.folder == "Screenshots" } == 6 }
+        waitFor(5_000) { column("IMG_5.jpg", MediaColumns.RELATIVE_PATH) == "Pictures/Screenshots/" }
+        waitFor(5_000) { app.library.photos?.count { it.folder == "Screenshots" } == 6 }
         rule.waitForIdle()
         rule.onNodeWithText("1 item moved to Screenshots.").assertIsDisplayed()
         standStill {
@@ -88,7 +88,7 @@ class ChangesTest : ScreenTest() {
             picture("rename")
             rule.onNodeWithText("RENAME").performClick()
         }
-        rule.waitUntil(5_000) { app.library.photos?.any { it.name == "Lakeview.jpg" } == true }
+        waitFor(5_000) { app.library.photos?.any { it.name == "Lakeview.jpg" } == true }
         rule.waitForIdle()
         menu("Copy to folder")
         standStill {
@@ -97,7 +97,7 @@ class ChangesTest : ScreenTest() {
             rule.onNodeWithContentDescription("Name of the folder").performTextInput("Trip")
             rule.onNodeWithText("COPY").performClick()
         }
-        rule.waitUntil(5_000) { app.library.photos?.any { it.path == "Pictures/Trip/" } == true }
+        waitFor(5_000) { app.library.photos?.any { it.path == "Pictures/Trip/" } == true }
         assertEquals(22, app.library.photos?.size)
         val copy = media.rows.last()
         assertEquals("Lakeview.jpg", copy[MediaColumns.DISPLAY_NAME])
@@ -113,11 +113,11 @@ class ChangesTest : ScreenTest() {
         picture("details")
         rule.onNodeWithText("CLOSE").performClick()
         rule.onNodeWithContentDescription("Add to favorites").performClick()
-        rule.waitUntil(5_000) { column("IMG_5.jpg", MediaColumns.IS_FAVORITE) == 1 }
+        waitFor(5_000) { column("IMG_5.jpg", MediaColumns.IS_FAVORITE) == 1 }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Remove from favorites").assertIsDisplayed()
         rule.onNodeWithContentDescription("Delete").performClick()
-        rule.waitUntil(5_000) { app.library.photos?.size == 20 }
+        waitFor(5_000) { app.library.photos?.size == 20 }
         rule.waitForIdle()
         // The next one is shown
         rule.onNodeWithContentDescription("Photo, IMG_4.jpg").assertIsDisplayed()
@@ -127,8 +127,8 @@ class ChangesTest : ScreenTest() {
     fun `turning a photo keeps its pixels`() {
         waitForPhotos()
         val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
-        inApp { run { app.changes.turn(listOf(photo), 90) } }
-        rule.waitUntil(5_000) {
+        inApp { app.changes.turn(listOf(photo), 90) }
+        waitFor(5_000) {
             ExifInterface(media.file(photo.id)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == ExifInterface.ORIENTATION_ROTATE_90
         }
     }

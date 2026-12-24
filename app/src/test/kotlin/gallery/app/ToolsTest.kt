@@ -42,11 +42,11 @@ class ToolsTest : ScreenTest() {
         assertEquals(1, groups.size)
         assertEquals(listOf(9L, 1L, 2L), groups[0].map { it.id })
         menu("Duplicates")
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("KEEP").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(20_000) { rule.onAllNodesWithText("KEEP").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(2, rule.onAllNodesWithText("TO THE BIN").fetchSemanticsNodes().size)
         picture("duplicates")
         rule.onNodeWithContentDescription("Delete").performClick()
-        rule.waitUntil(5_000) { app.library.photos?.size == 19 }
+        waitFor(5_000) { app.library.photos?.size == 19 }
         rule.waitForIdle()
         rule.onNodeWithText("NO DUPLICATES").assertIsDisplayed()
     }
@@ -121,10 +121,10 @@ class ToolsTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, IMG_4.jpg").performClick()
         rule.onNodeWithContentDescription("Photo, IMG_3.jpg").performClick()
         menu("Collage")
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("SAVE").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(20_000) { rule.onAllNodesWithText("SAVE").fetchSemanticsNodes().isNotEmpty() }
         picture("collage")
         rule.onNodeWithText("SAVE").performClick()
-        rule.waitUntil(20_000) { app.library.photos?.size == 22 }
+        waitFor(20_000) { app.library.photos?.size == 22 }
         assertEquals("Pictures/Collages/", media.rows.last()[MediaColumns.RELATIVE_PATH])
     }
 
@@ -162,10 +162,10 @@ class ToolsTest : ScreenTest() {
         }
         file.appendBytes(video)
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("PLAY MOTION PHOTO").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(5_000) { rule.onAllNodesWithText("PLAY MOTION PHOTO").fetchSemanticsNodes().isNotEmpty() }
         picture("motion")
         menu("Save the motion video")
-        rule.waitUntil(5_000) { app.library.photos?.size == 22 }
+        waitFor(5_000) { app.library.photos?.size == 22 }
         val saved = media.rows.last()
         assertEquals("IMG_5_motion.mp4", saved[MediaColumns.DISPLAY_NAME])
         assertArrayEquals(video, media.file(saved[MediaColumns._ID] as Long).readBytes())

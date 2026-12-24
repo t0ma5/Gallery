@@ -30,7 +30,7 @@ class EditorTest : ScreenTest() {
         waitForPhotos()
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
         rule.onNodeWithContentDescription("Edit").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("1200 × 900").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(5_000) { rule.onAllNodesWithText("1200 × 900").fetchSemanticsNodes().isNotEmpty() }
         picture("editor")
         rule.onNodeWithContentDescription("Crop").performClick()
         rule.onNodeWithText("1:1").performClick()
@@ -40,7 +40,7 @@ class EditorTest : ScreenTest() {
         rule.onNodeWithContentDescription("Saturation").performTouchInput { click(centerLeft + Offset(20f, 0f)) }
         picture("editor-colors")
         rule.onNodeWithContentDescription("Filters").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("STRUCK").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(5_000) { rule.onAllNodesWithText("STRUCK").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("STRUCK").performClick()
         picture("editor-filters")
         rule.onNodeWithContentDescription("Draw").performClick()
@@ -62,7 +62,7 @@ class EditorTest : ScreenTest() {
         rule.onNodeWithContentDescription("Redo").assertIsEnabled()
         rule.onNodeWithContentDescription("Save").performClick()
         rule.onNodeWithText("Save a copy").performClick()
-        rule.waitUntil(20_000) { app.library.photos?.size == 22 }
+        waitFor(20_000) { app.library.photos?.size == 22 }
         val copy = media.rows.last()
         assertEquals("IMG_5_edited.jpg", copy[MediaColumns.DISPLAY_NAME])
         val image = BitmapFactory.decodeFile(media.file(copy[MediaColumns._ID] as Long).path)
@@ -80,8 +80,8 @@ class EditorTest : ScreenTest() {
         }
         var result: SaveResult? = null
         val edit = Edit(turns = 1, crop = Crop(0f, 0f, 1f, 0.5f), scale = 0.5f, tone = Tone(saturation = -1f))
-        inApp { run { result = saveEdit(app, app.changes, photo, edit, Painter(null), isCopy = false) } }
-        rule.waitUntil(20_000) { result != null }
+        inApp { result = saveEdit(app, app.changes, photo, edit, Painter(null), isCopy = false) }
+        waitFor(20_000) { result != null }
         assertEquals(SaveResult.SAVED, result)
         val file = media.file(photo.id)
         val image = BitmapFactory.decodeFile(file.path)
