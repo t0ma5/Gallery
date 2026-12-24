@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
+import gallery.app.data.Place
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,6 +85,8 @@ class ChangesTest : ScreenTest() {
         waitFor(5_000) { app.library.photos?.count { it.folder == "Screenshots" } == 6 }
         rule.waitForIdle()
         rule.onNodeWithText("1 item moved to Screenshots.").assertIsDisplayed()
+        // The real size, a copy is compared with it
+        media.rows.first { it[MediaColumns.DISPLAY_NAME] == "IMG_5.jpg" }[MediaColumns.SIZE] = media.file(6).length()
         menu("Rename")
         rule.onNodeWithText("IMG_5").performTextReplacement("Lake/view")
         picture("rename")
@@ -95,6 +98,7 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithContentDescription("Name of the folder").performTextInput("Trip")
         rule.onNodeWithText("COPY").performClick()
         waitFor(5_000) { app.library.photos?.any { it.path == "Pictures/Trip/" } == true }
+        rule.waitForIdle()
         assertEquals(22, app.library.photos?.size)
         val copy = media.rows.last()
         assertEquals("Lakeview.jpg", copy[MediaColumns.DISPLAY_NAME])
@@ -132,5 +136,17 @@ class ChangesTest : ScreenTest() {
             ExifInterface(media.file(photo.id)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == ExifInterface.ORIENTATION_ROTATE_90
         }
         assertTrue(before.sameAs(BitmapFactory.decodeFile(media.file(photo.id).path)))
+    }
+
+    @Test
+    fun `a copy that is not complete leaves nothing behind`() {
+        waitForPhotos()
+        // The index says it is larger than what can be read
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        var count: Int? = null
+        inApp { count = app.changes.copy(listOf(photo), Place(photo.volume, "Pictures/Trip/")) }
+        waitFor(5_000) { count != null }
+        assertEquals(0, count)
+        assertEquals(22, media.rows.size)
     }
 }

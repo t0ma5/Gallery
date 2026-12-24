@@ -85,7 +85,7 @@ class FakeMedia : ContentProvider() {
         return ContentUris.withAppendedId(uri, id)
     }
 
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = if (rows.removeAll { it[FileColumns._ID] == ContentUris.parseId(uri) }) 1 else 0
 
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int {
         change(uri, values!!)

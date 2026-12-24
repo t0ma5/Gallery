@@ -4,7 +4,9 @@ Gallery (`gallery.app`) is a new gallery app for Android 11 and up. It has the l
 [Tomato Gallery](https://github.com/t0ma5/tomato-gallery), which it should replace one day. English only, dark by default.
 No internet permission, no Google Play services, no ads, no tracking.
 
-A step is done when its tests are green on GitHub. "Phone" means that only a real phone can confirm it.
+A step is done when its tests are green on GitHub.
+
+**25 December 2026:** all seven steps are written and their tests are green. Nothing has been tried on a real phone yet.
 
 ## Steps
 
@@ -63,6 +65,15 @@ A step is done when its tests are green on GitHub. "Phone" means that only a rea
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
 - **Text in photos** runs in a process of its own, as in Tomato Gallery, and ends a minute later.
+
+## Only a real phone can show
+
+The tests run without a phone, with drawn photos and a stand-in for Android's media index. They say nothing about:
+
+- The large photo in the viewer, its zoom, and HEIC, AVIF, JPEG XL, Ultra HDR and animated pictures
+- Playing and cutting videos, motion photos, 360° photos
+- Android's own questions before a change, SD cards, app lock, text in photos, smaller JPEGs, print, widget
+- Speed and battery
 
 ## Left out or not finished
 
