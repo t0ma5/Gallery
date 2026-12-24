@@ -1,14 +1,25 @@
 // One photo on the whole screen; swiping shows the next one
 package gallery.app.ui
 
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -19,21 +30,39 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import gallery.app.R
+import gallery.app.data.Clip
+import gallery.app.data.MotionPhoto
 import gallery.app.data.Photo
+import gallery.app.data.Settings
+import gallery.app.data.picture
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.ZoomSpec
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
@@ -42,24 +71,63 @@ import me.saket.telephoto.zoomable.rememberZoomableState
 private const val MAX_ZOOM = 8f
 private val WhenTaken = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm", Locale.ENGLISH)
 
+// isOurs: the photo is in Android's media index, so it can be changed
 @Composable
-fun Viewer(photos: List<Photo>, start: Int, onShown: (Photo) -> Unit, onClose: () -> Unit) {
+fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoActions, isOurs: Boolean, onShown: (Photo) -> Unit, onClose: () -> Unit) {
     val pager = rememberPagerState(start.coerceIn(photos.indices)) { photos.size }
     var showBars by rememberSaveable { mutableStateOf(true) }
     val photo = photos[pager.currentPage.coerceIn(photos.indices)]
+    val shown by rememberUpdatedState(photo)
+    val close by rememberUpdatedState(onClose)
+    val down = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val toggle = { showBars = !showBars }
     BackHandler(onBack = onClose)
     LaunchedEffect(photo.id) { onShown(photo) }
     SystemBars(showBars)
+    WideColors()
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, pageSpacing = 16.dp, key = { photos[it].id }) { page ->
-            ZoomableAsyncImage(
-                photos[page].uri,
-                stringResource(R.string.photo_label, photos[page].name),
-                Modifier.fillMaxSize(),
-                state = rememberZoomableImageState(rememberZoomableState(ZoomSpec(maxZoomFactor = MAX_ZOOM))),
-                onClick = { showBars = !showBars },
-            )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = 1f - (abs(down.value) / size.height).coerceIn(0f, 0.7f) }
+            .background(MaterialTheme.colorScheme.background)
+            // Down closes it, up shows the details. A zoomed photo and the pager take their own gestures first.
+            .pointerInput(Unit) {
+                val far = 110.dp.toPx()
+                val back: () -> Unit = { scope.launch { down.animateTo(0f) } }
+                detectVerticalDragGestures(
+                    onDragCancel = back,
+                    onDragEnd = {
+                        when {
+                            down.value > far -> close()
+                            down.value < -far -> {
+                                back()
+                                actions.ask = Ask.Details(shown)
+                            }
+                            else -> back()
+                        }
+                    },
+                ) { change, amount ->
+                    change.consume()
+                    scope.launch { down.snapTo(down.value + if (down.value + amount < 0) amount / 2 else amount) }
+                }
+            },
+    ) {
+        HorizontalPager(
+            pager,
+            Modifier.fillMaxSize().graphicsLayer { translationY = down.value },
+            beyondViewportPageCount = 1,
+            pageSpacing = 16.dp,
+            key = { photos[it].id },
+        ) { page ->
+            val item = photos[page]
+            val isShown = pager.settledPage == page
+            if (item.isVideo) {
+                VideoPage(item, isShown, showBars, settings.muted, { settings.muted = it }, toggle) { actions.openWith(item) }
+            } else {
+                PhotoPage(item, isShown, showBars, settings, toggle)
+            }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
             Box(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
@@ -67,11 +135,89 @@ fun Viewer(photos: List<Photo>, start: Int, onShown: (Photo) -> Unit, onClose: (
                     IconAction(R.drawable.ic_back, stringResource(R.string.back), onClose, Modifier.padding(start = 6.dp))
                     Caps(
                         Instant.ofEpochMilli(photo.taken).atZone(ZoneId.systemDefault()).format(WhenTaken),
-                        Modifier.padding(start = 6.dp),
+                        Modifier.weight(1f).padding(start = 6.dp),
                         MaterialTheme.typography.labelSmall,
                         MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
+                        listOfNotNull(
+                            Choice(R.string.rotate) { actions.turn(listOf(photo)) }.takeIf { isOurs && !photo.isVideo },
+                            Choice(R.string.use_as) { actions.useAs(photo) }.takeIf { !photo.isVideo },
+                            Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(listOf(photo), copy = false) }.takeIf { isOurs },
+                            Choice(R.string.copy_to) { actions.ask = Ask.Move(listOf(photo), copy = true) }.takeIf { isOurs },
+                            Choice(R.string.rename) { actions.ask = Ask.Rename(photo) }.takeIf { isOurs },
+                            Choice(R.string.open_with, divider = isOurs) { actions.openWith(photo) },
+                        )
+                    }
                 }
+            }
+        }
+        AnimatedVisibility(showBars, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) {
+            Box(Modifier.background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = SidePadding), Arrangement.SpaceAround, Alignment.CenterVertically) {
+                    if (isOurs) {
+                        IconAction(
+                            if (photo.isFavorite) R.drawable.ic_star_filled else R.drawable.ic_star,
+                            stringResource(if (photo.isFavorite) R.string.remove_favorite else R.string.add_favorite),
+                            { actions.favorite(listOf(photo), !photo.isFavorite) },
+                        )
+                    }
+                    IconAction(R.drawable.ic_share, stringResource(R.string.share), { actions.share(listOf(photo)) })
+                    IconAction(R.drawable.ic_info, stringResource(R.string.details), { actions.ask = Ask.Details(photo) })
+                    if (isOurs) {
+                        IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { actions.toBin(listOf(photo)) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, settings: Settings, onTap: () -> Unit) {
+    val context = LocalContext.current
+    val label = stringResource(R.string.photo_label, photo.name)
+    val clip by produceState<Clip?>(null, photo.uri, photo.modified) {
+        if (photo.mime == "image/jpeg" || photo.mime == "image/heic" || photo.mime == "image/heif") {
+            value = withContext(Dispatchers.IO) { MotionPhoto.find(context, photo.uri) }
+        }
+    }
+    var video by remember(photo.id) { mutableStateOf<Uri?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(isShown) {
+        if (!isShown) video = null
+    }
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        ZoomableAsyncImage(
+            remember(photo.uri, photo.modified) { photo.picture() },
+            label,
+            Modifier.fillMaxSize(),
+            state = rememberZoomableImageState(rememberZoomableState(ZoomSpec(maxZoomFactor = MAX_ZOOM))),
+            onClick = { onTap() },
+        )
+        video?.let { uri ->
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                VideoPlayer(uri, null, false, settings.muted, {}, Modifier.clickable { video = null }, label, {}) { video = null }
+            }
+        }
+        val found = clip
+        if (found != null && video == null && showBars && isShown) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 76.dp)
+                    .background(MaterialTheme.colorScheme.background)
+                    .clickable(role = Role.Button) {
+                        scope.launch {
+                            // Always the same file: only one can play at a time
+                            val file = File(context.cacheDir, "motion/clip.mp4")
+                            video = withContext(Dispatchers.IO) { MotionPhoto.extract(context, photo.uri, found, file) }?.toUri()
+                        }
+                    }
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Caps(stringResource(R.string.play_motion), color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -81,12 +227,27 @@ fun Viewer(photos: List<Photo>, start: Int, onShown: (Photo) -> Unit, onClose: (
 @Composable
 fun SystemBars(show: Boolean) {
     val window = LocalActivity.current?.window ?: return
-    val bars = WindowCompat.getInsetsController(window, window.decorView)
+    val bars = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
     LaunchedEffect(show) {
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (show) bars.show(WindowInsetsCompat.Type.systemBars()) else bars.hide(WindowInsetsCompat.Type.systemBars())
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(bars) {
         onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
+// Display P3 and Ultra HDR photos as they are meant to be, where the screen can do it
+@Composable
+private fun WideColors() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        val screen = activity.display
+        activity.window.colorMode = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && screen?.isHdr == true -> ActivityInfo.COLOR_MODE_HDR
+            screen?.isWideColorGamut == true -> ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            else -> ActivityInfo.COLOR_MODE_DEFAULT
+        }
+        onDispose { activity.window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
     }
 }

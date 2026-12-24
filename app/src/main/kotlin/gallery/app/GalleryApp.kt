@@ -6,10 +6,13 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.gif.AnimatedImageDecoder
 import coil3.memory.MemoryCache
+import gallery.app.data.Changes
 import gallery.app.data.Library
 import gallery.app.data.Settings
 import gallery.app.data.ThumbFetcher
 import gallery.app.data.ThumbKeyer
+import gallery.app.data.WholePictureFetcher
+import gallery.app.data.WholePictureKeyer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,17 +24,26 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var library: Library
         private set
+    lateinit var changes: Changes
+        private set
+    lateinit var lock: AppLock
+        private set
 
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
         library = Library(this, scope)
+        changes = Changes(this, library)
+        lock = AppLock(this, settings)
+        registerActivityLifecycleCallbacks(lock)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(ThumbKeyer())
             add(ThumbFetcher.Factory())
+            add(WholePictureKeyer())
+            add(WholePictureFetcher.Factory())
             add(AnimatedImageDecoder.Factory())
         }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.3).build() }

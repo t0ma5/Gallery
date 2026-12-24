@@ -18,6 +18,12 @@ class Settings(context: Context) {
 
     var light by Saved(store, "light", false)
     var columns by Saved(store, "columns", 4)
+    var lock by Saved(store, "lock", false)
+    var muted by Saved(store, "muted", false)
+    var sort by Saved(store, "sort", Sort.NEWEST.name)
+
+    // Folders as volume:path
+    var hidden by Saved<Set<String>>(store, "hidden", emptySet())
 }
 
 class Saved<T : Any>(private val store: SharedPreferences, private val name: String, default: T) : ReadWriteProperty<Any?, T> {

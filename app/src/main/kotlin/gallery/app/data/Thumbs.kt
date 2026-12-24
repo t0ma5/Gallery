@@ -32,7 +32,17 @@ class ThumbFetcher(private val thumb: Thumb, private val options: Options) : Fet
             // Scrolling fast past a photo stops its work
             val signal = CancellationSignal()
             continuation.invokeOnCancellation { signal.cancel() }
-            continuation.resumeWith(runCatching { options.context.contentResolver.loadThumbnail(thumb.uri, Size(thumb.side, thumb.side), signal) })
+            continuation.resumeWith(
+                runCatching {
+                    val resolver = options.context.contentResolver
+                    // Android knows JPEG XL by name but can't draw it
+                    if (resolver.getType(thumb.uri) == "image/jxl") {
+                        readJxlBitmap(options.context, thumb.uri, thumb.side)
+                    } else {
+                        resolver.loadThumbnail(thumb.uri, Size(thumb.side, thumb.side), signal)
+                    }
+                },
+            )
         }
         ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
     }

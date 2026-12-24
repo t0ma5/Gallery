@@ -1,0 +1,178 @@
+// Everything that changes photos. Android itself asks the user before an app may touch photos it didn't make.
+package gallery.app.data
+
+import android.Manifest.permission.ACCESS_MEDIA_LOCATION
+import android.app.PendingIntent
+import android.content.ContentValues
+import android.content.Context
+import android.content.IntentSender
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
+import android.util.Log
+import androidx.exifinterface.media.ExifInterface
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+// Android takes no more in one request
+private const val MOST_AT_ONCE = 2000
+
+// Where photos can be put: a folder in a volume, for example DCIM/Trip/
+data class Place(val volume: String, val path: String)
+
+// Android lets apps write only below these
+fun canHold(path: String, isVideo: Boolean): Boolean {
+    val top = path.substringBefore('/')
+    return top == Environment.DIRECTORY_DCIM || top == Environment.DIRECTORY_PICTURES || isVideo && top == Environment.DIRECTORY_MOVIES
+}
+
+// Turning only needs a note in the file, no pixel changes. Other formats have no place for it that apps can write.
+fun Photo.canTurn() = mime == "image/jpeg" || mime == "image/png" || mime == "image/webp"
+
+class Changes(private val context: Context, private val library: Library) {
+    private val resolver = context.contentResolver
+    private val one = Mutex()
+    private var waiting: CompletableDeferred<Boolean>? = null
+
+    // Set by the activity that is shown
+    var launch: ((IntentSender) -> Unit)? = null
+
+    fun answer(isAllowed: Boolean) {
+        waiting?.complete(isAllowed)
+        waiting = null
+    }
+
+    // Returns those for which it was allowed; "bin" and "favorite" are done by Android then
+    private suspend fun ask(photos: List<Photo>, request: (List<Uri>) -> PendingIntent): List<Photo> = one.withLock {
+        val allowed = ArrayList<Photo>()
+        for (part in photos.chunked(MOST_AT_ONCE)) {
+            val start = launch ?: break
+            val answer = CompletableDeferred<Boolean>().also { waiting = it }
+            try {
+                start(request(part.map { it.uri }).intentSender)
+            } catch (e: RuntimeException) {
+                // For example a photo that is gone meanwhile
+                Log.w("Gallery", "Android refused the request", e)
+                waiting = null
+                break
+            }
+            if (!answer.await()) {
+                break
+            }
+            allowed += part
+        }
+        allowed
+    }
+
+    suspend fun toBin(photos: List<Photo>): List<Photo> {
+        val done = ask(photos) { MediaStore.createTrashRequest(resolver, it, true) }
+        val ids = done.map { it.id }.toSet()
+        library.replace { photo -> photo.takeIf { it.id !in ids } }
+        return done
+    }
+
+    suspend fun restore(photos: List<Photo>): List<Photo> = ask(photos) { MediaStore.createTrashRequest(resolver, it, false) }.also { library.refresh() }
+
+    suspend fun delete(photos: List<Photo>): List<Photo> = ask(photos) { MediaStore.createDeleteRequest(resolver, it) }.also { library.refresh() }
+
+    suspend fun favorite(photos: List<Photo>, on: Boolean): List<Photo> {
+        val done = ask(photos.filter { it.isFavorite != on }) { MediaStore.createFavoriteRequest(resolver, it, on) }
+        val ids = done.map { it.id }.toSet()
+        library.replace { if (it.id in ids) it.copy(isFavorite = on) else it }
+        return done
+    }
+
+    // Returns how many were changed; null when the user said no
+    suspend fun edit(photos: List<Photo>, change: (Photo) -> Boolean): Int? {
+        val allowed = ask(photos) { MediaStore.createWriteRequest(resolver, it) }
+        if (allowed.isEmpty()) {
+            return null
+        }
+        val count = withContext(Dispatchers.IO) { allowed.count { attempt { change(it) } } }
+        library.refresh()
+        return count
+    }
+
+    private fun attempt(change: () -> Boolean): Boolean = try {
+        change()
+    } catch (e: IOException) {
+        Log.w("Gallery", "A photo was not changed", e)
+        false
+    } catch (e: RuntimeException) {
+        // The media index reports most problems this way: SecurityException, IllegalStateException, IllegalArgumentException
+        Log.w("Gallery", "A photo was not changed", e)
+        false
+    }
+
+    suspend fun move(photos: List<Photo>, place: Place): Int? = edit(photos) { photo ->
+        if (photo.volume == place.volume) {
+            resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, place.path) }, null) > 0
+        } else {
+            // To or from an SD card: the old one only goes to the bin when the new one is complete
+            copyOne(photo, place) != null && resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null) > 0
+        }
+    }
+
+    suspend fun copy(photos: List<Photo>, place: Place): Int {
+        val count = withContext(Dispatchers.IO) { photos.count { attempt { copyOne(it, place) != null } } }
+        library.refresh()
+        return count
+    }
+
+    suspend fun rename(photo: Photo, name: String): Int? =
+        edit(listOf(photo)) { resolver.update(it.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0 }
+
+    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it) { exif -> exif.rotate(degrees) } }
+
+    fun changeExif(photo: Photo, change: (ExifInterface) -> Unit): Boolean = resolver.openFileDescriptor(photo.uri, "rw")?.use { file ->
+        val exif = ExifInterface(file.fileDescriptor)
+        change(exif)
+        exif.saveAttributes()
+        true
+    } ?: false
+
+    private fun copyOne(photo: Photo, place: Place): Uri? = create(photo.name, photo.mime, place, photo.taken) { output ->
+        val copied = openOriginal(photo.uri).use { it.copyTo(output) }
+        if (photo.size in 1..<Long.MAX_VALUE && copied < photo.size) {
+            throw IOException("Only $copied of ${photo.size} bytes")
+        }
+    }
+
+    // With the place where it was taken, which Android leaves out otherwise
+    private fun openOriginal(uri: Uri): InputStream {
+        val source = if (context.checkSelfPermission(ACCESS_MEDIA_LOCATION) == PERMISSION_GRANTED) MediaStore.setRequireOriginal(uri) else uri
+        return resolver.openInputStream(source) ?: throw IOException("Can't open $uri")
+    }
+
+    // A new file. Others see it only when it is complete; when something goes wrong nothing is left behind.
+    fun create(name: String, mime: String, place: Place, taken: Long?, write: (OutputStream) -> Unit): Uri? {
+        val isVideo = mime.startsWith("video/")
+        val collection = if (isVideo) MediaStore.Video.Media.getContentUri(place.volume) else MediaStore.Images.Media.getContentUri(place.volume)
+        val values = ContentValues().apply {
+            put(MediaColumns.DISPLAY_NAME, name)
+            put(MediaColumns.MIME_TYPE, mime)
+            put(MediaColumns.RELATIVE_PATH, place.path)
+            if (taken != null) put(MediaColumns.DATE_TAKEN, taken)
+            put(MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: return null
+        var isDone = false
+        try {
+            (resolver.openOutputStream(uri, "w") ?: throw IOException("Can't write $uri")).use(write)
+            isDone = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null) > 0
+        } finally {
+            if (!isDone) {
+                resolver.delete(uri, null, null)
+            }
+        }
+        return uri
+    }
+}

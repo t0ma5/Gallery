@@ -12,6 +12,110 @@
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="light_theme">Light theme</string>
+    <string name="close">Close</string>
+    <string name="search">Search</string>
+    <string name="close_search">Close search</string>
+    <string name="bin">Bin</string>
+    <string name="hidden_folders">Hidden folders</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_size">Largest first</string>
+
+    <string name="select">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="done">Done</string>
+    <plurals name="selected">
+        <item quantity="one">%,d selected</item>
+        <item quantity="other">%,d selected</item>
+    </plurals>
+
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
+    <string name="details">Details</string>
+    <string name="add_favorite">Add to favorites</string>
+    <string name="remove_favorite">Remove from favorites</string>
+    <string name="rotate">Rotate</string>
+    <string name="use_as">Use as</string>
+    <string name="open_with">Open with</string>
+    <string name="move">Move</string>
+    <string name="move_to">Move to folder</string>
+    <string name="copy">Copy</string>
+    <string name="copy_to">Copy to folder</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Name of the folder</string>
+    <string name="rename">Rename</string>
+    <string name="name">Name</string>
+    <string name="no_app">No app on this phone can do that</string>
+    <string name="cant_turn">Only JPEG, PNG and WebP photos can be turned</string>
+    <string name="not_changed">Some photos were not changed</string>
+    <string name="not_renamed">It was not renamed. Maybe the name is taken.</string>
+    <string name="not_all">The others stayed where they were.</string>
+    <plurals name="moved">
+        <item quantity="one">%1$,d item moved to %2$s.</item>
+        <item quantity="other">%1$,d items moved to %2$s.</item>
+    </plurals>
+    <plurals name="copied">
+        <item quantity="one">%1$,d item copied to %2$s.</item>
+        <item quantity="other">%1$,d items copied to %2$s.</item>
+    </plurals>
+
+    <plurals name="moved_to_bin">
+        <item quantity="one">Moved to the bin</item>
+        <item quantity="other">%,d moved to the bin</item>
+    </plurals>
+    <plurals name="restored">
+        <item quantity="one">Restored</item>
+        <item quantity="other">%,d restored</item>
+    </plurals>
+    <plurals name="deleted">
+        <item quantity="one">Deleted</item>
+        <item quantity="other">%,d deleted</item>
+    </plurals>
+    <string name="restore">Restore</string>
+    <string name="restore_all">Restore all</string>
+    <string name="empty_bin">Empty bin</string>
+    <string name="bin_empty">The bin is empty</string>
+    <string name="bin_note">Android deletes these by itself after some weeks</string>
+    <string name="delete_forever">Delete forever?</string>
+    <plurals name="delete_many">
+        <item quantity="one">%,d item will be gone for good.</item>
+        <item quantity="other">%,d items will be gone for good.</item>
+    </plurals>
+    <string name="without_asking">Change without asking</string>
+
+    <string name="hide_folder">Hide folder</string>
+    <string name="unhide_folder">Show folder again</string>
+    <string name="folder_hidden">Hidden in this app. Other apps still see it.</string>
+    <string name="no_hidden">No hidden folders</string>
+    <string name="nothing_found">Nothing found</string>
+
+    <string name="app_lock">App lock</string>
+    <string name="lock_on">The app locks after a minute in the background</string>
+    <string name="lock_off">App lock is off</string>
+    <string name="lock_impossible">Set a screen lock on this phone first</string>
+    <string name="unlock_title">Unlock Gallery</string>
+    <string name="locked">Locked</string>
+    <string name="unlock">Unlock</string>
+
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="mute">Mute</string>
+    <string name="sound_on">Turn the sound on</string>
+    <string name="position">Position</string>
+    <string name="cant_play">Can\'t play this. Open with</string>
+    <string name="play_motion">Play motion photo</string>
+
+    <string name="taken">Taken</string>
+    <string name="folder">Folder</string>
+    <string name="size">Size</string>
+    <string name="type">Type</string>
+    <string name="camera">Camera</string>
+    <string name="exposure">Exposure</string>
+    <string name="location">Location</string>
+    <string name="show_on_map">Show on map</string>
+    <string name="cant_open">This file can\'t be opened</string>
 
     <string name="access_title">Your photos stay here</string>
     <string name="access_text">Gallery needs access to photos and videos to show them. It can\'t go online, so nothing leaves this phone.</string>

@@ -21,6 +21,8 @@ android {
         // Goes up with every build on GitHub, so each one installs over the one before
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toInt() ?: 1
         versionName = "0.1.${versionCode}"
+        // Phones only. Every native library would be in the APK four times otherwise.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -76,9 +78,13 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.compose)
+    implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.media3.exoplayer)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.telephoto.coil)
+    implementation(libs.jxl.coder)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

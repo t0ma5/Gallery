@@ -164,14 +164,16 @@ fun MenuAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modif
 class Action(val text: String, val strong: Boolean = false, val onClick: () -> Unit)
 
 @Composable
-fun ActionBox(title: String, text: String?, onClose: () -> Unit, actions: List<Action>, content: @Composable () -> Unit = {}) {
+fun ActionBox(title: String, text: String?, onClose: () -> Unit, actions: List<Action>, scroll: Boolean = true, content: @Composable () -> Unit = {}) {
+    // scroll = false: the content scrolls by itself
+    val scrolling = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Dialog(onClose) {
         Column(
             Modifier
                 .widthIn(max = 360.dp)
                 .background(MaterialTheme.colorScheme.background)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                .verticalScroll(rememberScrollState())
+                .then(scrolling)
                 .padding(24.dp),
             Arrangement.spacedBy(12.dp),
         ) {
@@ -189,7 +191,7 @@ fun ActionBox(title: String, text: String?, onClose: () -> Unit, actions: List<A
 
 @Composable
 fun Question(title: String, text: String?, action: String, onCancel: () -> Unit, onConfirm: () -> Unit, content: @Composable () -> Unit = {}) =
-    ActionBox(title, text, onCancel, listOf(Action(stringResource(R.string.cancel), onClick = onCancel), Action(action, strong = true, onClick = onConfirm)), content)
+    ActionBox(title, text, onCancel, listOf(Action(stringResource(R.string.cancel), onClick = onCancel), Action(action, strong = true, onClick = onConfirm)), content = content)
 
 @Composable
 fun TopRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {

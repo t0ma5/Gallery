@@ -1,7 +1,11 @@
 package gallery.app
 
+import android.app.PendingIntent
+import android.content.ClipData
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Intent
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -20,6 +24,7 @@ import java.io.File
 // Stands in for Android's media index
 class FakeMedia : ContentProvider() {
     val rows = ArrayList<MutableMap<String, Any?>>()
+    private var lastId = 0L
 
     fun add(
         name: String,
@@ -30,7 +35,7 @@ class FakeMedia : ContentProvider() {
         favorite: Boolean = false,
         trashed: Boolean = false,
     ): Long {
-        val id = rows.size + 1L
+        val id = ++lastId
         rows += mutableMapOf(
             FileColumns._ID to id,
             FileColumns.MEDIA_TYPE to if (mime.startsWith("video/")) FileColumns.MEDIA_TYPE_VIDEO else FileColumns.MEDIA_TYPE_IMAGE,
@@ -72,12 +77,51 @@ class FakeMedia : ContentProvider() {
         query(uri, projection, null, null)
 
     override fun getType(uri: Uri): String? = rows.find { it[FileColumns._ID] == uri.lastPathSegment?.toLongOrNull() }?.get(FileColumns.MIME_TYPE) as String?
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        val name = values!!.getAsString(FileColumns.DISPLAY_NAME)
+        val id = add(name, values.getAsString(FileColumns.RELATIVE_PATH), values.getAsLong(FileColumns.DATE_TAKEN) ?: 0, values.getAsString(FileColumns.MIME_TYPE))
+        file(id).delete()
+        return ContentUris.withAppendedId(uri, id)
+    }
+
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
-    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
+
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int {
+        change(uri, values!!)
+        return 1
+    }
+
+    private fun change(uri: Uri, values: ContentValues) {
+        val row = rows.first { it[FileColumns._ID] == ContentUris.parseId(uri) }
+        for (name in values.keySet()) {
+            row[name] = values.get(name)
+        }
+        values.getAsString(FileColumns.RELATIVE_PATH)?.let {
+            row[FileColumns.BUCKET_ID] = it.hashCode().toLong()
+            row[FileColumns.BUCKET_DISPLAY_NAME] = it.trim('/').substringAfterLast('/')
+        }
+    }
+
+    // What Android would ask the user, in the order it was asked. The tests answer with yes.
+    val asked = ArrayList<String>()
+
+    @Suppress("DEPRECATION")
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        asked += method
+        val clip = extras!!.getParcelable<ClipData>("clip_data")!!
+        val values = extras.getParcelable<ContentValues>("content_values")
+        for (i in 0 until clip.itemCount) {
+            val uri = clip.getItemAt(i).uri
+            if (method == "create_delete_request") rows.removeAll { it[FileColumns._ID] == ContentUris.parseId(uri) }
+            if (method == "create_trash_request" || method == "create_favorite_request") change(uri, values!!)
+        }
+        return Bundle().apply { putParcelable("result", PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)) }
+    }
+
 
     // A drawn landscape in shades of gray, a little different for each photo
-    private fun file(id: Long): File {
+    fun file(id: Long): File {
         val file = File(context!!.cacheDir, "photo-$id.jpg")
         if (!file.exists()) {
             val image = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888)
@@ -95,7 +139,7 @@ class FakeMedia : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(file(uri.lastPathSegment!!.toLong()), ParcelFileDescriptor.MODE_READ_ONLY)
+        ParcelFileDescriptor.open(file(uri.lastPathSegment!!.toLong()), if ('w' in mode) ParcelFileDescriptor.parseMode("rwt".takeIf { mode == "w" } ?: mode) else ParcelFileDescriptor.MODE_READ_ONLY)
 
     override fun openTypedAssetFile(uri: Uri, mimeTypeFilter: String, opts: Bundle?): AssetFileDescriptor =
         AssetFileDescriptor(openFile(uri, "r"), 0, AssetFileDescriptor.UNKNOWN_LENGTH)

@@ -12,6 +12,7 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -20,7 +21,6 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.os.bundleOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -122,10 +122,10 @@ fun uriOf(id: Long, isVideo: Boolean): Uri =
 
 // The photos and what is in the bin; null when the index can't be read right now, for example while an SD card is taken out
 private fun queryAll(resolver: ContentResolver): Pair<List<Photo>, List<Photo>>? {
-    val query = bundleOf(
-        ContentResolver.QUERY_ARG_SQL_SELECTION to "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})",
-        MediaStore.QUERY_ARG_MATCH_TRASHED to MediaStore.MATCH_INCLUDE,
-    )
+    val query = Bundle().apply {
+        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})")
+        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+    }
     return try {
         resolver.query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), Columns, query, null)?.use { cursor ->
             val kept = ArrayList<Photo>(cursor.count)
