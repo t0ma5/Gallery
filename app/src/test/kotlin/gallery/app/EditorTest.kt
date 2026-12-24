@@ -21,7 +21,6 @@ import gallery.app.data.Painter
 import gallery.app.data.SaveResult
 import gallery.app.data.Tone
 import gallery.app.data.saveEdit
-import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -81,7 +80,7 @@ class EditorTest : ScreenTest() {
         }
         var result: SaveResult? = null
         val edit = Edit(turns = 1, crop = Crop(0f, 0f, 1f, 0.5f), scale = 0.5f, tone = Tone(saturation = -1f))
-        rule.runOnUiThread { app.scope.launch { result = saveEdit(app, app.changes, photo, edit, Painter(null), isCopy = false) } }
+        inApp { run { result = saveEdit(app, app.changes, photo, edit, Painter(null), isCopy = false) } }
         rule.waitUntil(20_000) { result != null }
         assertEquals(SaveResult.SAVED, result)
         val file = media.file(photo.id)

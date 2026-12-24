@@ -143,6 +143,15 @@ class Changes(private val context: Context, private val library: Library, privat
 
     // The pixels stay as they are. The photo is only replaced once its new version is complete.
     fun changeExif(uri: Uri, change: (ExifInterface) -> Unit): Boolean {
+        if (!seesLocation) {
+            // What Android leaves out while reading must not get lost by writing it back
+            return resolver.openFileDescriptor(uri, "rw")?.use { file ->
+                val exif = ExifInterface(file.fileDescriptor)
+                change(exif)
+                exif.saveAttributes()
+                true
+            } ?: false
+        }
         val folder = File(context.cacheDir, "exif").apply { mkdirs() }
         val work = File.createTempFile("new", null, folder)
         val backup = File.createTempFile("old", null, folder)
@@ -167,9 +176,12 @@ class Changes(private val context: Context, private val library: Library, privat
         }
     }
 
+    // Without this permission Android blanks the place in every photo it hands out
+    val seesLocation get() = context.checkSelfPermission(ACCESS_MEDIA_LOCATION) == PERMISSION_GRANTED
+
     // With the place where it was taken, which Android leaves out otherwise
     fun openOriginal(uri: Uri): InputStream {
-        val source = if (uri.authority == MediaStore.AUTHORITY && context.checkSelfPermission(ACCESS_MEDIA_LOCATION) == PERMISSION_GRANTED) MediaStore.setRequireOriginal(uri) else uri
+        val source = if (uri.authority == MediaStore.AUTHORITY && seesLocation) MediaStore.setRequireOriginal(uri) else uri
         return resolver.openInputStream(source) ?: throw IOException("Can't open $uri")
     }
 

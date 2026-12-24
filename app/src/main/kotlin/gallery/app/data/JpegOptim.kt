@@ -13,7 +13,7 @@ object JpegOptim {
 
     // Returns how many bytes were saved; 0 when it can't get smaller, null when it went wrong
     fun optimize(context: Context, changes: Changes, photo: Photo, quality: Int): Long? {
-        if (!isLoaded) {
+        if (!isLoaded || !changes.seesLocation) {
             return null
         }
         val folder = File(context.cacheDir, "smaller").apply { mkdirs() }

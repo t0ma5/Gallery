@@ -10,7 +10,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
-import kotlinx.coroutines.launch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -22,7 +21,7 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
         rule.onNodeWithContentDescription("Back").assertIsDisplayed()
         picture("viewer")
-        rule.onNodeWithContentDescription("Photo, IMG_5.jpg", useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").assertExists()
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("TODAY").assertIsDisplayed()
     }
@@ -121,14 +120,14 @@ class ChangesTest : ScreenTest() {
         rule.waitUntil(5_000) { app.library.photos?.size == 20 }
         rule.waitForIdle()
         // The next one is shown
-        rule.onNodeWithContentDescription("Photo, IMG_4.jpg", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, IMG_4.jpg").assertIsDisplayed()
     }
 
     @Test
     fun `turning a photo keeps its pixels`() {
         waitForPhotos()
         val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
-        rule.runOnUiThread { app.scope.launch { app.changes.turn(listOf(photo), 90) } }
+        inApp { run { app.changes.turn(listOf(photo), 90) } }
         rule.waitUntil(5_000) {
             ExifInterface(media.file(photo.id)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == ExifInterface.ORIENTATION_ROTATE_90
         }

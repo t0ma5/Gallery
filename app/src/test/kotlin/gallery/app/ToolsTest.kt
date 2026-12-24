@@ -139,7 +139,7 @@ class ToolsTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertDoesNotExist()
         open(Intent().putExtra(EXTRA_PHOTO, 4L))
         rule.onNodeWithContentDescription("Details").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Photo, IMG_3.jpg", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertIsDisplayed()
         rule.onNodeWithContentDescription("Menu").performClick()
         picture("viewer-menu")
     }

@@ -4,6 +4,7 @@ package gallery.app.ui
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -246,7 +247,12 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
                 ImageRequest.Builder(context)
                     .data(photo.picture())
                     .placeholderMemoryCacheKey(small)
-                    .listener(onError = { _, _ -> hasFailed = true })
+                    .listener(
+                        onError = { _, error ->
+                            Log.w("Gallery", "A photo can't be shown", error.throwable)
+                            hasFailed = true
+                        },
+                    )
                     .build()
             },
             null,

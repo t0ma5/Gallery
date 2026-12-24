@@ -1,5 +1,6 @@
 package gallery.app
 
+import android.Manifest.permission.ACCESS_MEDIA_LOCATION
 import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VIDEO
 import android.app.Application
@@ -17,10 +18,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.IdlingPolicies
 import java.io.File
 import kotlin.concurrent.thread
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -46,8 +50,9 @@ abstract class ScreenTest {
     val phone = object : ExternalResource() {
         override fun before() {
             media = Robolectric.buildContentProvider(FakeMedia::class.java).create(MediaStore.AUTHORITY).get()
-            shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO)
+            shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)
             ShadowLog.stream = System.out
+            IdlingPolicies.setMasterPolicyTimeout(20, TimeUnit.SECONDS)
             // What a test does that hangs
             val main = Thread.currentThread()
             watcher = thread(isDaemon = true) {
@@ -106,6 +111,18 @@ abstract class ScreenTest {
     protected fun longPress(photo: String) {
         rule.onNodeWithContentDescription(photo).performTouchInput { longClick() }
         rule.waitForIdle()
+    }
+
+    // Errors in there would get lost otherwise
+    protected fun inApp(block: suspend () -> Unit) = rule.runOnUiThread {
+        app.scope.launch {
+            try {
+                block()
+            } catch (e: Throwable) {
+                println("LOST " + e.stackTraceToString())
+                throw e
+            }
+        }
     }
 
     // A blinking cursor in a dialog never lets the test get idle, so time stands still for it
