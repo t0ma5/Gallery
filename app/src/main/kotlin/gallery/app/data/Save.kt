@@ -70,7 +70,8 @@ fun compress(bitmap: Bitmap, mime: String, output: OutputStream) {
 }
 
 // Next to the original where apps may write, otherwise in Pictures
-fun placeBeside(photo: Photo) = if (photo.path.isNotEmpty() && canHold(photo.path, photo.isVideo)) Place(photo.volume, photo.path) else Place(MediaStore.VOLUME_EXTERNAL_PRIMARY, "Pictures/")
+fun placeBeside(photo: Photo, seesAll: Boolean) =
+    if (canHold(photo.path, photo.isVideo, seesAll)) Place(photo.volume, photo.path) else Place(MediaStore.VOLUME_EXTERNAL_PRIMARY, "Pictures/")
 
 fun newName(photo: Photo, addition: String, ending: String) = "${photo.name.substringBeforeLast('.')}_$addition.$ending"
 
@@ -94,7 +95,7 @@ private suspend fun saveTurned(changes: Changes, photo: Photo, edit: Edit, isCop
         return resultOf(changes.edit(listOf(photo)) { changes.changeExif(it.uri, turn) })
     }
     val isDone = withContext(Dispatchers.IO) {
-        val copy = changes.copyOne(photo, placeBeside(photo), newName(photo, "edited", photo.name.substringAfterLast('.', "jpg")))
+        val copy = changes.copyOne(photo, placeBeside(photo, changes.seesAll), newName(photo, "edited", photo.name.substringAfterLast('.', "jpg")))
         copy != null && changes.changeExif(copy, turn)
     }
     changes.refresh()
@@ -115,7 +116,7 @@ private suspend fun savePixels(context: Context, changes: Changes, photo: Photo,
         }
         if (isCopy) {
             val uri = withContext(Dispatchers.IO) {
-                changes.create(newName(photo, "edited", formatOf(mime).second), mime, placeBeside(photo), photo.taken) { output -> result.inputStream().use { it.copyTo(output) } }
+                changes.create(newName(photo, "edited", formatOf(mime).second), mime, placeBeside(photo, changes.seesAll), photo.taken) { output -> result.inputStream().use { it.copyTo(output) } }
             }
             changes.refresh()
             return if (uri != null) SaveResult.SAVED else SaveResult.FAILED

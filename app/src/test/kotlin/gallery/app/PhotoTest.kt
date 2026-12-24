@@ -6,6 +6,7 @@ import gallery.app.data.Photo
 import gallery.app.data.cellsOf
 import gallery.app.data.clockTime
 import gallery.app.data.dayName
+import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -51,6 +52,9 @@ class PhotoTest {
         val folders = foldersOf(listOf(testPhoto(1, noon), testPhoto(2, noon.minusDays(1)), testPhoto(3, noon.plusDays(1), "Trip")))
         assertEquals(listOf("Trip" to 1, "Camera" to 2), folders.map { it.name to it.count })
         assertEquals(1L, folders.last().cover.id)
+        val camera = folders.last()
+        val pinned = foldersOf(listOf(testPhoto(1, noon), testPhoto(3, noon.plusDays(1), "Trip")), setOf(folderKey(camera.volume, camera.path)))
+        assertEquals(listOf("Camera" to true, "Trip" to false), pinned.map { it.name to it.isPinned })
     }
 
     @Test

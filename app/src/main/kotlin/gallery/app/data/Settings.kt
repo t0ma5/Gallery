@@ -12,6 +12,9 @@ import kotlin.reflect.KProperty
 const val MIN_COLUMNS = 2
 const val MAX_COLUMNS = 8
 
+// Below a folder is its name, which needs room
+const val MAX_FOLDER_COLUMNS = 5
+
 // Kept on disk; the screens that read a value are drawn again when it changes
 class Settings(context: Context) {
     private val store = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -22,8 +25,15 @@ class Settings(context: Context) {
     var muted by Saved(store, "muted", false)
     var sort by Saved(store, "sort", Sort.NEWEST.name)
 
+    var folderColumns by Saved(store, "folderColumns", 3)
+    var folderList by Saved(store, "folderList", false)
+
+    // "Not now" to access to all files
+    var askedAll by Saved(store, "askedAll", false)
+
     // Folders as volume:path
     var hidden by Saved<Set<String>>(store, "hidden", emptySet())
+    var pinned by Saved<Set<String>>(store, "pinned", emptySet())
 }
 
 class Saved<T : Any>(private val store: SharedPreferences, private val name: String, default: T) : ReadWriteProperty<Any?, T> {

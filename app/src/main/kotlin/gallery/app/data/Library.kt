@@ -13,6 +13,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -40,6 +41,10 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
     var access by mutableStateOf(readAccess())
         private set
 
+    // Access to all files: photos can go to any folder, and Android doesn't ask before each change. Known once a screen is shown.
+    var seesAll by mutableStateOf(false)
+        private set
+
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private var isStarted = false
 
@@ -56,7 +61,8 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
 
     // Each time the app comes to the front: access may have changed in the settings
     fun refresh() {
-        access = readAccess()
+        seesAll = Environment.isExternalStorageManager()
+        access = if (seesAll) Access.ALL else readAccess()
         if (access == Access.NONE) {
             photos = null
             bin = emptyList()

@@ -43,10 +43,10 @@ fun searchText(photo: Photo, tags: Collection<String> = emptyList(), zone: ZoneI
 // Every word must be there somewhere
 fun matches(text: String, words: String): Boolean = words.lowercase().split(' ').all { it.isBlank() || it in text }
 
-// Folders that are hidden in this app. The volume and the path stay the same when Android numbers its folders anew.
-fun hiddenKey(volume: String, path: String) = "$volume:$path"
+// For folders that are hidden or pinned in this app. The volume and the path stay the same when Android numbers its folders anew.
+fun folderKey(volume: String, path: String) = "$volume:$path"
 
-fun isHidden(photo: Photo, hidden: Set<String>): Boolean = hidden.isNotEmpty() && hiddenKey(photo.volume, photo.path).let { key -> hidden.any(key::startsWith) }
+fun isHidden(photo: Photo, hidden: Set<String>): Boolean = hidden.isNotEmpty() && folderKey(photo.volume, photo.path).let { key -> hidden.any(key::startsWith) }
 
 fun sizeName(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> String.format(Locale.ENGLISH, "%.1f GB", bytes / 1e9)

@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -92,6 +93,47 @@ class ScreensTest : ScreenTest() {
         menu("Show folder again")
         rule.onNodeWithText("NO HIDDEN FOLDERS").assertIsDisplayed()
         assertTrue(app.settings.hidden.isEmpty())
+    }
+
+    @Test
+    fun `folders as tiles or as a list, pinned ones first`() {
+        waitForPhotos()
+        rule.onNodeWithText("FOLDERS").performClick()
+        fun left(folder: String) = rule.onNodeWithText(folder).fetchSemanticsNode().boundsInRoot.left
+        assertTrue(left("Camera") < left("Screenshots"))
+        rule.onNodeWithText("Screenshots").performTouchInput { longClick() }
+        rule.waitForIdle()
+        picture("folder-menu")
+        rule.onNodeWithText("Pin to the top").performClick()
+        rule.waitForIdle()
+        assertTrue(left("Screenshots") < left("Camera"))
+        rule.onNodeWithContentDescription("Pinned").assertIsDisplayed()
+        picture("pinned")
+        menu("Folders as tiles", substring = true)
+        assertTrue(app.settings.folderList)
+        fun top(folder: String) = rule.onNodeWithText(folder).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("Screenshots") < top("Camera"))
+        picture("folder-list")
+        // The same from inside the folder
+        rule.onNodeWithText("Screenshots").performClick()
+        menu("Unpin")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+        assertTrue(top("Camera") < top("Screenshots"))
+        assertTrue(app.settings.pinned.isEmpty())
+    }
+
+    @Test
+    fun `access to all files is asked for once`() {
+        waitForPhotos()
+        rule.runOnUiThread { app.settings.askedAll = false }
+        rule.onNodeWithText("Move photos to any folder").assertIsDisplayed()
+        picture("all-files")
+        rule.onNodeWithText("OPEN SETTINGS").performClick()
+        assertEquals("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", shadowOf(rule.activity).nextStartedActivity.action)
+        rule.onNodeWithText("NOT NOW").performClick()
+        rule.onNodeWithText("TODAY").assertIsDisplayed()
+        assertTrue(app.settings.askedAll)
     }
 
     @Test

@@ -105,6 +105,10 @@ class DataTest {
         assertTrue(canHold("Movies/", true))
         assertFalse(canHold("Movies/", false))
         assertFalse(canHold("Download/", true))
+        assertTrue(canHold("Download/", false, seesAll = true))
+        assertTrue(canHold("Android/media/com.whatsapp/WhatsApp/Media/", false, seesAll = true))
+        assertFalse(canHold("Android/data/some.app/files/", false, seesAll = true))
+        assertFalse(canHold("/", false, seesAll = true))
         assertEquals("1.2 MB", sizeName(1_234_567))
         assertEquals("1 kB", sizeName(12))
     }

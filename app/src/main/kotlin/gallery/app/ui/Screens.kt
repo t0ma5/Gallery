@@ -7,6 +7,7 @@ import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VIDEO
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -19,25 +20,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -66,9 +58,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.askForUnlock
@@ -77,17 +67,15 @@ import gallery.app.data.Cell
 import gallery.app.data.Folder
 import gallery.app.data.Library
 import gallery.app.data.Photo
-import gallery.app.data.Settings
 import gallery.app.data.Sort
 import gallery.app.data.canTurn
 import gallery.app.data.cellsOf
+import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
-import gallery.app.data.hiddenKey
 import gallery.app.data.isHidden
 import gallery.app.data.matches
 import gallery.app.data.searchText
 import gallery.app.data.sorted
-import gallery.app.data.thumb
 
 // What another app asked for
 class Pick(val images: Boolean, val videos: Boolean, val many: Boolean)
@@ -123,6 +111,8 @@ fun GalleryScreens(
                     single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
                     single != null -> Outside(app, single, actions, onClose)
                     app.library.access == Access.NONE -> AskAccess(app.library)
+                    // Another app that wants a photo has no use for it
+                    !app.library.seesAll && !app.settings.askedAll && pick == null -> AskAllFiles(actions) { app.settings.askedAll = true }
                     else -> Browse(app, actions, pick, onPicked, start) { start = null }
                 }
             }
@@ -199,7 +189,8 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     }
     val inHidden = where == Where.HIDDEN && pick == null
     val all = remember(known, hidden, inHidden) { known.filter { isHidden(it, hidden) == inHidden } }
-    val folders = remember(all) { foldersOf(all) }
+    val pinned = settings.pinned
+    val folders = remember(all, pinned) { foldersOf(all, pinned) }
     val folder = folders.find { it.id == folderId }
     val search = words
     val sort = Sort.entries.find { it.name == settings.sort } ?: Sort.NEWEST
@@ -225,7 +216,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val isSelecting = chosen.isNotEmpty() || inBin || pick?.many == true
     val showFolders = folder == null && (where == Where.FOLDERS || inHidden) && search.isNullOrBlank()
     val holder = rememberSaveableStateHolder()
-    val folderList = rememberLazyListState()
+    val folderGrid = rememberLazyGridState()
     val clear = { selected = emptySet() }
     val back = {
         when {
@@ -263,7 +254,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     if (!inBin && !inHidden) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, inBin, inHidden, pick != null, { askSort = true }, { where = Where.BIN }, {
+                    MainMenu(app, actions, folder, folderGrid, showFolders, inBin, inHidden, pick != null, { askSort = true }, { where = Where.BIN }, {
                         val open = { where = Where.HIDDEN }
                         if (app.lock.isOn && app.lock.isPossible && activity != null) askForUnlock(activity, open) else open()
                     }) { folderId = null }
@@ -302,7 +293,11 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                         },
                     ),
                 )
-                showFolders -> FolderList(folders, folderList) { folderId = it.id }
+                showFolders -> {
+                    val resources = LocalResources.current
+                    val choices = { it: Folder -> folderChoices(app, actions, resources, it, folderGrid, inHidden) {} }
+                    FolderGrid(folders, folderGrid, settings, choices.takeIf { pick == null }) { folderId = it.id }
+                }
                 else -> PhotoGrid(cells, grid, settings.columns, { settings.columns = it }, selected, isSelecting, { selected = it }) {
                     if (pick != null) onPicked(listOf(it.photo)) else openId = it.photo.id
                 }
@@ -403,11 +398,39 @@ private fun ChosenRow(
     }
 }
 
+// For one folder, from its own menu and from the one of the open folder
+private fun folderChoices(
+    app: GalleryApp,
+    actions: PhotoActions,
+    resources: Resources,
+    folder: Folder,
+    grid: LazyGridState,
+    inHidden: Boolean,
+    onGone: () -> Unit,
+): List<Choice> {
+    val settings = app.settings
+    val key = folderKey(folder.volume, folder.path)
+    return listOf(
+        Choice(if (folder.isPinned) R.string.unpin else R.string.pin) {
+            settings.pinned = if (folder.isPinned) settings.pinned - key else settings.pinned + key
+            // The list would stay at the folder that was the first one, with the pinned one out of sight above it
+            if (!folder.isPinned || grid.firstVisibleItemIndex == 0) grid.requestScrollToItem(0)
+        },
+        Choice(if (inHidden) R.string.unhide_folder else R.string.hide_folder) {
+            settings.hidden = if (inHidden) settings.hidden.filterNot(key::startsWith).toSet() else settings.hidden + key
+            if (!inHidden) actions.messages.show(resources.getString(R.string.folder_hidden))
+            onGone()
+        },
+    )
+}
+
 @Composable
 private fun MainMenu(
     app: GalleryApp,
     actions: PhotoActions,
     folder: Folder?,
+    folderGrid: LazyGridState,
+    showFolders: Boolean,
     inBin: Boolean,
     inHidden: Boolean,
     isPicking: Boolean,
@@ -424,25 +447,20 @@ private fun MainMenu(
     if (inBin && bin.isEmpty()) {
         return
     }
+    val tiles = Choice(R.string.folder_tiles, !settings.folderList) { settings.folderList = !settings.folderList }.takeIf { showFolders }
     MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
         when {
             inBin -> listOf(
                 Choice(R.string.restore_all) { actions.restore(bin) },
                 Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
-            isPicking -> listOf(Choice(R.string.sort_by, action = onSort))
-            folder != null -> listOf(
-                Choice(R.string.sort_by, action = onSort),
-                Choice(if (inHidden) R.string.unhide_folder else R.string.hide_folder) {
-                    val key = hiddenKey(folder.volume, folder.path)
-                    settings.hidden = if (inHidden) settings.hidden.filterNot(key::startsWith).toSet() else settings.hidden + key
-                    if (!inHidden) actions.messages.show(resources.getString(R.string.folder_hidden))
-                    onFolderGone()
-                },
-            )
-            inHidden -> listOf(Choice(R.string.sort_by, action = onSort))
+            isPicking -> listOfNotNull(Choice(R.string.sort_by, action = onSort), tiles)
+            folder != null -> listOf(Choice(R.string.sort_by, action = onSort)) +
+                folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
+            inHidden -> listOfNotNull(Choice(R.string.sort_by, action = onSort), tiles)
             else -> listOfNotNull(
                 Choice(R.string.sort_by, action = onSort),
+                tiles,
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
                 Choice(R.string.duplicates) { actions.open = Open.Duplicates },
@@ -458,7 +476,9 @@ private fun MainMenu(
                         else -> turn()
                     }
                 },
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Choice(R.string.all_files, app.library.seesAll) { actions.askAllFiles() },
+                // Access to all files includes it
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !app.library.seesAll) {
                     Choice(R.string.without_asking, MediaStore.canManageMedia(app)) {
                         actions.start(Intent(SystemSettings.ACTION_REQUEST_MANAGE_MEDIA, Uri.fromParts("package", app.packageName, null)))
                     }
@@ -478,34 +498,6 @@ private fun SortBox(sort: Sort, onClose: () -> Unit, onSort: (Sort) -> Unit) {
         Column {
             for ((value, name) in names) {
                 BoxRow(stringResource(name) + if (value == sort) "  •" else "", null) { onSort(value) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderList(folders: List<Folder>, state: LazyListState, onOpen: (Folder) -> Unit) {
-    LazyColumn(
-        Modifier.page(),
-        state,
-        contentPadding = PaddingValues(bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
-    ) {
-        items(folders, { it.id }) { folder ->
-            HorizontalDivider(Modifier.padding(horizontal = SidePadding), color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpen(folder) }.padding(horizontal = SidePadding, vertical = 10.dp),
-                Arrangement.spacedBy(16.dp),
-                Alignment.CenterVertically,
-            ) {
-                AsyncImage(remember(folder.cover) { folder.cover.thumb(256) }, null, Modifier.size(64.dp), contentScale = ContentScale.Crop)
-                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                    Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    Caps(
-                        pluralStringResource(R.plurals.items, folder.count, folder.count),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
     }
@@ -538,6 +530,22 @@ private fun AskAccess(library: Library) {
                 }, strong = true)
             } else {
                 LineButton(stringResource(R.string.allow), { ask.launch(Permissions) }, strong = true)
+            }
+        }
+    }
+}
+
+// After the photos are there: it is optional, and can be turned on later in the menu
+@Composable
+private fun AskAllFiles(actions: PhotoActions, onNotNow: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(SidePadding), Alignment.Center) {
+        Column(Modifier.page(), Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.all_files_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.all_files_text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.size(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LineButton(stringResource(R.string.not_now), onNotNow)
+                LineButton(stringResource(R.string.open_settings), actions::askAllFiles, strong = true)
             }
         }
     }

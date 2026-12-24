@@ -61,7 +61,7 @@ suspend fun saveClip(context: Context, changes: Changes, photo: Photo, clip: Cli
 
 private suspend fun addFile(changes: Changes, beside: Photo, name: String, mime: String, file: File): Boolean = withContext(Dispatchers.IO) {
     try {
-        changes.create(name, mime, placeBeside(beside), beside.taken) { output -> file.inputStream().use { it.copyTo(output) } } != null
+        changes.create(name, mime, placeBeside(beside, changes.seesAll), beside.taken) { output -> file.inputStream().use { it.copyTo(output) } } != null
     } catch (e: IOException) {
         Log.w("Gallery", "The new video was not saved", e)
         false
@@ -79,7 +79,7 @@ suspend fun saveFrame(context: Context, changes: Changes, video: Photo, at: Long
         val image: Bitmap = retriever.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return@withContext false
         // A video can't tell photos where they go: Movies is not for them
         val photo = video.copy(mime = "image/jpeg")
-        changes.create(newName(video, clockTime(at).replace(':', '-'), "jpg"), "image/jpeg", placeBeside(photo), video.taken + at) { compress(image, "image/jpeg", it) } != null
+        changes.create(newName(video, clockTime(at).replace(':', '-'), "jpg"), "image/jpeg", placeBeside(photo, changes.seesAll), video.taken + at) { compress(image, "image/jpeg", it) } != null
     } catch (e: IOException) {
         Log.w("Gallery", "The frame was not saved", e)
         false

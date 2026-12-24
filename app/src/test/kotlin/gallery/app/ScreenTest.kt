@@ -3,6 +3,7 @@ package gallery.app
 import android.Manifest.permission.ACCESS_MEDIA_LOCATION
 import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VIDEO
+import android.app.AppOpsManager
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,6 +51,9 @@ abstract class ScreenTest {
             shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)
             ShadowLog.stream = System.out
             IdlingPolicies.setMasterPolicyTimeout(20, TimeUnit.SECONDS)
+            setAllFiles(false)
+            // The question for it has a test of its own
+            ApplicationProvider.getApplicationContext<GalleryApp>().settings.askedAll = true
             fill()
             // Robolectric's own drawing code must not start on several background threads at once
             BitmapFactory.decodeFile(media.file(1).path)
@@ -61,6 +65,12 @@ abstract class ScreenTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     protected val app get() = rule.activity.application as GalleryApp
+
+    protected fun setAllFiles(on: Boolean) {
+        val phone = ApplicationProvider.getApplicationContext<Application>()
+        val mode = if (on) AppOpsManager.MODE_ALLOWED else AppOpsManager.MODE_ERRORED
+        shadowOf(phone.getSystemService(AppOpsManager::class.java)).setMode("android:manage_external_storage", phone.applicationInfo.uid, phone.packageName, mode)
+    }
 
     protected fun daysAgo(days: Long, hour: Int = 12) = LocalDate.now().minusDays(days).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -85,9 +95,10 @@ abstract class ScreenTest {
         rule.runOnUiThread { app.changes.launch = { app.changes.answer(true) } }
     }
 
-    protected fun menu(entry: String) {
+    // substring: entries that are on have a dot behind their name
+    protected fun menu(entry: String, substring: Boolean = false) {
         rule.onNodeWithContentDescription("Menu").performClick()
-        rule.onNodeWithText(entry).performClick()
+        rule.onNodeWithText(entry, substring).performClick()
         rule.waitForIdle()
     }
 

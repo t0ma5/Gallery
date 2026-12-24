@@ -47,14 +47,18 @@ A step is done when its tests are green on GitHub.
 ## Choices
 
 - **Android 11 and up.** Its bin and its favorites replace the private ones, where Tomato Gallery had many of its bugs.
-- **No access to all files.** The app shows what Android's media index knows. Folders with a `.nomedia` file are not in it.
+- **Access to all files** is asked for once and optional (owner, 25 December 2026). With it photos can be moved to any folder but
+  the private ones of other apps, and Android no longer asks before each change; the app itself still asks before something
+  is deleted for good. The app goes on showing what Android's media index knows: folders with a `.nomedia` file are not in it.
+  Google Play allows this access only to few kinds of apps, so a release there would need a version without it.
+- **Folders are tiles**, 2 to 5 in a row by pinching, or a list. Pinned ones come first, also when choosing where to move to.
 - **Licence GPL-3.0**, because code of Tomato Gallery is reused.
 - **Compose, one activity**, no database for photos: Android's index is the source, read again when it changes.
 - **Coil** loads pictures, **Telephoto** zooms them in tiles, **Media3** plays videos. Grid pictures come from Android's own thumbnails.
 - **Newest stable libraries**, alphas only where nothing else exists.
-- **Android asks before each change** of photos that this app didn't make. "Change without asking" in the menu opens the
+- **Without that access Android asks before each change** of photos that this app didn't make. "Change without asking" in the menu opens the
   setting that turns that off (Android 12 and up).
-- **Moving goes to DCIM and Pictures only**, videos also to Movies: Android lets apps write nowhere else.
+- **Without that access moving goes to DCIM and Pictures only**, videos also to Movies: Android lets apps write nowhere else then.
   To or from an SD card a photo is copied, checked and then put in the bin.
 - **The editor keeps steps, not pixels**: undo has no limit, and the photo is encoded once. Only turning a JPEG, PNG or WebP
   changes no pixels at all. Above 50 megapixels the result is saved smaller. Ultra HDR and the video of a motion photo are lost
@@ -72,7 +76,7 @@ The tests run without a phone, with drawn photos and a stand-in for Android's me
 
 - The large photo in the viewer, its zoom, and HEIC, AVIF, JPEG XL, Ultra HDR and animated pictures
 - Playing and cutting videos, motion photos, 360° photos
-- Android's own questions before a change, SD cards, app lock, text in photos, smaller JPEGs, print, widget
+- Android's own questions before a change, access to all files, SD cards, app lock, text in photos, smaller JPEGs, print, widget
 - Speed and battery
 
 ## Left out or not finished

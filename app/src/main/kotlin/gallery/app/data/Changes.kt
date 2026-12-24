@@ -1,4 +1,5 @@
-// Everything that changes photos. Android itself asks the user before an app may touch photos it didn't make.
+// Everything that changes photos. Without access to all files, Android itself asks the user before an app may touch photos
+// it didn't make.
 package gallery.app.data
 
 import android.Manifest.permission.ACCESS_MEDIA_LOCATION
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.IntentSender
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
@@ -29,11 +31,17 @@ private const val MOST_AT_ONCE = 2000
 // Where photos can be put: a folder in a volume, for example DCIM/Trip/
 data class Place(val volume: String, val path: String)
 
-// Android lets apps write only below these
-fun canHold(path: String, isVideo: Boolean): Boolean {
+// Without access to all files, Android lets apps write only below these folders. With it, everywhere but in the private folders
+// of other apps. The very top has no name to move something to.
+fun canHold(path: String, isVideo: Boolean, seesAll: Boolean = false): Boolean {
+    if (seesAll) {
+        return path.trim('/').isNotEmpty() && PrivateFolders.none { path.startsWith(it, ignoreCase = true) }
+    }
     val top = path.substringBefore('/')
     return top == Environment.DIRECTORY_DCIM || top == Environment.DIRECTORY_PICTURES || isVideo && top == Environment.DIRECTORY_MOVIES
 }
+
+private val PrivateFolders = listOf("Android/data/", "Android/obb/")
 
 // Turning only needs a note in the file, no pixel changes. Other formats have no place for it that apps can write.
 fun Photo.canTurn() = mime == "image/jpeg" || mime == "image/png" || mime == "image/webp"
@@ -42,6 +50,8 @@ class Changes(private val context: Context, private val library: Library, privat
     private val resolver = context.contentResolver
     private val one = Mutex()
     private var waiting: CompletableDeferred<Boolean>? = null
+
+    val seesAll get() = library.seesAll
 
     // Set by the activity that is shown
     var launch: ((IntentSender) -> Unit)? = null
@@ -73,19 +83,31 @@ class Changes(private val context: Context, private val library: Library, privat
         allowed
     }
 
+    // With access to all files it is done at once, and Android is only asked for what didn't work
+    private suspend fun directly(photos: List<Photo>, change: (Photo) -> Boolean, request: (List<Uri>) -> PendingIntent): List<Photo> {
+        val done = if (seesAll) withContext(Dispatchers.IO) { photos.filter { attempt { change(it) } } } else emptyList()
+        val ids = done.mapTo(HashSet()) { it.id }
+        return done + ask(photos.filter { it.id !in ids }, request)
+    }
+
+    private fun mark(photo: Photo, column: String, on: Boolean) = resolver.update(photo.uri, ContentValues().apply { put(column, if (on) 1 else 0) }, AlsoInBin) > 0
+
     suspend fun toBin(photos: List<Photo>): List<Photo> {
-        val done = ask(photos) { MediaStore.createTrashRequest(resolver, it, true) }
+        val done = directly(photos, { mark(it, MediaColumns.IS_TRASHED, true) }) { MediaStore.createTrashRequest(resolver, it, true) }
         val ids = done.map { it.id }.toSet()
         library.replace { photo -> photo.takeIf { it.id !in ids } }
         return done
     }
 
-    suspend fun restore(photos: List<Photo>): List<Photo> = ask(photos) { MediaStore.createTrashRequest(resolver, it, false) }.also { library.refresh() }
+    suspend fun restore(photos: List<Photo>): List<Photo> =
+        directly(photos, { mark(it, MediaColumns.IS_TRASHED, false) }) { MediaStore.createTrashRequest(resolver, it, false) }.also { library.refresh() }
 
-    suspend fun delete(photos: List<Photo>): List<Photo> = ask(photos) { MediaStore.createDeleteRequest(resolver, it) }.also { library.refresh() }
+    // For good. Whoever calls this has asked the user before, see PhotoActions.askDelete.
+    suspend fun delete(photos: List<Photo>): List<Photo> =
+        directly(photos, { resolver.delete(it.uri, AlsoInBin) > 0 }) { MediaStore.createDeleteRequest(resolver, it) }.also { library.refresh() }
 
     suspend fun favorite(photos: List<Photo>, on: Boolean): List<Photo> {
-        val done = ask(photos.filter { it.isFavorite != on }) { MediaStore.createFavoriteRequest(resolver, it, on) }
+        val done = directly(photos.filter { it.isFavorite != on }, { mark(it, MediaColumns.IS_FAVORITE, on) }) { MediaStore.createFavoriteRequest(resolver, it, on) }
         val ids = done.map { it.id }.toSet()
         library.replace { if (it.id in ids) it.copy(isFavorite = on) else it }
         return done
@@ -93,7 +115,7 @@ class Changes(private val context: Context, private val library: Library, privat
 
     // Returns how many were changed; null when the user said no
     suspend fun edit(photos: List<Photo>, change: (Photo) -> Boolean): Int? {
-        val allowed = ask(photos) { MediaStore.createWriteRequest(resolver, it) }
+        val allowed = if (seesAll) photos else ask(photos) { MediaStore.createWriteRequest(resolver, it) }
         if (allowed.isEmpty()) {
             return null
         }
@@ -209,6 +231,9 @@ class Changes(private val context: Context, private val library: Library, privat
         return uri
     }
 }
+
+// Android leaves out what is in the bin otherwise
+private val AlsoInBin = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
 
 // ExifInterface leaves a photo as it is when it doesn't say which side is up, as in most screenshots
 fun ExifInterface.turn(degrees: Int, isMirrored: Boolean = false) {

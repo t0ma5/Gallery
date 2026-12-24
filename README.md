@@ -7,9 +7,9 @@ open the newest green run and download `Gallery_0.1.<number>` (you have to be si
 
 ## What it does
 
-- **Look**: all photos by day, folders, favorites, videos, search, sorting, 2 to 8 columns by pinching, fast scrolling, dark and light.
+- **Look**: all photos by day, folders as tiles or a list with pinned ones first, favorites, videos, search, sorting, 2 to 8 columns by pinching, fast scrolling, dark and light.
 - **Formats**: JPEG, PNG, WebP, GIF, HEIC, AVIF (from Android 12), JPEG XL, Ultra HDR, motion photos, 360° photos, videos.
-- **Change**: move, copy, rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too.
+- **Change**: move and copy to any folder (with access to all files, which is optional), rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too.
 - **Edit**: crop, turn, mirror, resize, colors, filters, drawing, text and emoji, with undo without limit.
 - **Private**: app lock, hidden folders, sharing without location and camera, removing them from photos.
 - **More**: duplicates, collages, cutting videos, saving a picture of a video, text in photos, smaller JPEGs, slideshow, print, widget, shortcuts.

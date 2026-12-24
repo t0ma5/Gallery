@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Gap = 1.dp
+val Gap = 1.dp
 
 // Below this many photos there is nothing to scroll fast through
 private const val FAST_FROM = 200
@@ -95,7 +95,7 @@ fun PhotoGrid(
 ) {
     val press = remember { LongPress() }
     val today = remember(cells) { LocalDate.now() }
-    BoxWithConstraints(Modifier.fillMaxSize().pinchColumns(columns, onColumns).dragToSelect(press, cells, state, selected, onSelect)) {
+    BoxWithConstraints(Modifier.fillMaxSize().pinchColumns(columns, MAX_COLUMNS, onColumns).dragToSelect(press, cells, state, selected, onSelect)) {
         // One size for all column counts that are close, so a pinch doesn't load everything again
         val side = with(LocalDensity.current) { (maxWidth / columns).roundToPx() }.let { if (it <= 256) 256 else 512 }
         LazyVerticalGrid(
@@ -257,10 +257,10 @@ private fun Modifier.dragToSelect(press: LongPress, cells: List<Cell>, state: La
 
 // Two fingers apart: bigger photos. The list doesn't get these events, so it doesn't scroll meanwhile.
 @Composable
-private fun Modifier.pinchColumns(columns: Int, onColumns: (Int) -> Unit): Modifier {
+fun Modifier.pinchColumns(columns: Int, most: Int, onColumns: (Int) -> Unit): Modifier {
     val now by rememberUpdatedState(columns)
     val change by rememberUpdatedState(onColumns)
-    return pointerInput(Unit) {
+    return pointerInput(most) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var zoom = 1f
@@ -271,7 +271,7 @@ private fun Modifier.pinchColumns(columns: Int, onColumns: (Int) -> Unit): Modif
                     if (zoom > 1.25f && now > MIN_COLUMNS) {
                         change(now - 1)
                         zoom = 1f
-                    } else if (zoom < 0.8f && now < MAX_COLUMNS) {
+                    } else if (zoom < 0.8f && now < most) {
                         change(now + 1)
                         zoom = 1f
                     }

@@ -10,7 +10,11 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- The place where a photo was taken, for the details and so that copies keep it -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
-    <!-- Optional: deleting and moving without Android asking each time -->
+    <!-- Optional: moving photos to any folder, and changing them without Android asking each time -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <!-- Optional, for those who don't want the one above: deleting and moving without being asked each time -->
     <uses-permission android:name="android.permission.MANAGE_MEDIA" />
     <!-- For the app lock -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />

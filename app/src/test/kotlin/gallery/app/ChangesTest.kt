@@ -106,6 +106,37 @@ class ChangesTest : ScreenTest() {
     }
 
     @Test
+    fun `with access to all files nothing is asked and every folder is there`() {
+        media.add("Saved.jpg", "Download/", daysAgo(5))
+        waitForPhotos(22)
+        setAllFiles(true)
+        rule.runOnUiThread { app.library.refresh() }
+        waitForPhotos(22)
+        longPress("Photo, IMG_5.jpg")
+        menu("Move to folder")
+        rule.onNodeWithText("Download").performClick()
+        waitFor(5_000) { app.library.photos?.count { it.path == "Download/" } == 2 }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Delete").performClick()
+        waitFor(5_000) { column("IMG_5.jpg", MediaColumns.IS_TRASHED) == 1 && app.library.photos?.size == 21 }
+        rule.waitForIdle()
+        rule.onNodeWithText("Undo").performClick()
+        waitFor(5_000) { app.library.photos?.size == 22 }
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        inApp { app.changes.favorite(listOf(photo), true) }
+        waitFor(5_000) { column("IMG_5.jpg", MediaColumns.IS_FAVORITE) == 1 }
+        rule.waitForIdle()
+        // Gone for good: the app itself must ask, Android doesn't
+        menu("Bin")
+        menu("Empty bin")
+        rule.onNodeWithText("1 item will be gone for good.").assertIsDisplayed()
+        assertEquals(1, app.library.bin.size)
+        rule.onNodeWithText("DELETE").performClick()
+        waitFor(5_000) { app.library.bin.isEmpty() }
+        assertEquals(emptyList<String>(), media.asked)
+    }
+
+    @Test
     fun `details, favorite and delete in the viewer`() {
         waitForPhotos()
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()

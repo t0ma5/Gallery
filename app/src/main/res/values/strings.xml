@@ -85,6 +85,15 @@
     </plurals>
     <string name="without_asking">Change without asking</string>
 
+    <string name="all_files">Access to all files</string>
+    <string name="all_files_title">Move photos to any folder</string>
+    <string name="all_files_text">For that, Gallery needs access to all files. Android then also no longer asks before each change. Turn it on for Gallery on the next page.</string>
+    <string name="not_now">Not now</string>
+
+    <string name="folder_tiles">Folders as tiles</string>
+    <string name="pin">Pin to the top</string>
+    <string name="unpin">Unpin</string>
+    <string name="pinned">Pinned</string>
     <string name="hide_folder">Hide folder</string>
     <string name="unhide_folder">Show folder again</string>
     <string name="folder_hidden">Hidden in this app. Other apps still see it.</string>

@@ -126,37 +126,42 @@ fun MenuAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modif
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconAction(icon, label, { open = true })
-        DropdownMenu(
-            open,
-            { open = false },
-            containerColor = MaterialTheme.colorScheme.background,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            for (choice in if (open) choices() else emptyList()) {
-                if (choice.divider) {
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                }
-                // Not a DropdownMenuItem: that one has a least width, which leaves short menus empty on one side
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            open = false
-                            choice.action()
-                        }
-                        .semantics { if (choice.checked != null) toggleableState = ToggleableState(choice.checked) }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 20.dp),
-                    Alignment.CenterStart,
-                ) {
-                    Text(
-                        stringResource(choice.text) + if (choice.checked == true) "  •" else "",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+        ChoiceMenu(open, { open = false }, choices)
+    }
+}
+
+@Composable
+fun ChoiceMenu(open: Boolean, onClose: () -> Unit, choices: () -> List<Choice>) {
+    DropdownMenu(
+        open,
+        onClose,
+        containerColor = MaterialTheme.colorScheme.background,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        for (choice in if (open) choices() else emptyList()) {
+            if (choice.divider) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            // Not a DropdownMenuItem: that one has a least width, which leaves short menus empty on one side
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onClose()
+                        choice.action()
+                    }
+                    .semantics { if (choice.checked != null) toggleableState = ToggleableState(choice.checked) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 20.dp),
+                Alignment.CenterStart,
+            ) {
+                Text(
+                    stringResource(choice.text) + if (choice.checked == true) "  •" else "",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

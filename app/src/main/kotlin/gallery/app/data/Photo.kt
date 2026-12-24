@@ -34,12 +34,13 @@ data class Photo(
 }
 
 @Immutable
-data class Folder(val id: Long, val name: String, val path: String, val volume: String, val cover: Photo, val count: Int, val newest: Long)
+data class Folder(val id: Long, val name: String, val path: String, val volume: String, val cover: Photo, val count: Int, val newest: Long, val isPinned: Boolean)
 
-fun foldersOf(photos: List<Photo>): List<Folder> = photos.groupBy { it.folderId }.map { (id, inside) ->
+// Pinned ones first, then those with the newest photos
+fun foldersOf(photos: List<Photo>, pinned: Set<String> = emptySet()): List<Folder> = photos.groupBy { it.folderId }.map { (id, inside) ->
     val cover = inside.maxBy { it.taken }
-    Folder(id, cover.folder, cover.path, cover.volume, cover, inside.size, cover.taken)
-}.sortedByDescending { it.newest }
+    Folder(id, cover.folder, cover.path, cover.volume, cover, inside.size, cover.taken, folderKey(cover.volume, cover.path) in pinned)
+}.sortedWith(compareByDescending<Folder> { it.isPinned }.thenByDescending { it.newest })
 
 // What the grid shows: photos, and above each day its date
 sealed interface Cell {

@@ -10,6 +10,7 @@ import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -140,9 +141,10 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         }
     }
 
-    // Android asks by itself, unless it was told not to
+    // Android asks by itself, unless it was told not to or the app has access to all files
     fun askDelete(photos: List<Photo>) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(context)) ask = Ask.DeleteForever(photos) else deleteForever(photos)
+        val isQuiet = app.library.seesAll || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(context)
+        if (isQuiet) ask = Ask.DeleteForever(photos) else deleteForever(photos)
     }
 
     fun deleteForever(photos: List<Photo>) = work {
@@ -274,6 +276,9 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun showOnMap(latitude: Double, longitude: Double) = start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude")))
 
+    // Android has a page of its own for this, a box to say yes doesn't exist
+    fun askAllFiles() = start(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null)))
+
     fun start(intent: Intent) {
         try {
             context.startActivity(intent)
@@ -311,7 +316,7 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
     val close = { actions.ask = null }
     when (val ask = actions.ask) {
         null -> Unit
-        is Ask.Move -> FolderBox(app.library.photos.orEmpty(), ask, close) {
+        is Ask.Move -> FolderBox(app, ask, close) {
             actions.put(ask.photos, it, ask.copy)
             close()
         }
@@ -370,12 +375,14 @@ private fun ChoiceBox(title: Int, text: Int, choices: List<Int>, onClose: () -> 
 
 // Where to move or copy to
 @Composable
-private fun FolderBox(all: List<Photo>, ask: Ask.Move, onClose: () -> Unit, onPick: (Place) -> Unit) {
+private fun FolderBox(app: GalleryApp, ask: Ask.Move, onClose: () -> Unit, onPick: (Place) -> Unit) {
     val hasVideo = ask.photos.any { it.isVideo }
     val hasPhoto = ask.photos.any { !it.isVideo }
     val from = ask.photos.map { it.folderId }.distinct().singleOrNull()
-    val folders = remember(all) {
-        foldersOf(all).filter { canHold(it.path, isVideo = hasVideo && !hasPhoto) && (ask.copy || it.id != from) }
+    val all = app.library.photos.orEmpty()
+    val seesAll = app.library.seesAll
+    val folders = remember(all, seesAll) {
+        foldersOf(all, app.settings.pinned).filter { canHold(it.path, isVideo = hasVideo && !hasPhoto, seesAll) && (ask.copy || it.id != from) }
     }
     var newName by rememberSaveable { mutableStateOf<String?>(null) }
     val name = newName
