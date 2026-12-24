@@ -75,7 +75,7 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
                 for (change in changes) {
                     read()
                     // A camera burst or a big delete reports every single file
-                    delay(400)
+                    withContext(Dispatchers.Default) { delay(400) }
                 }
             }
         }

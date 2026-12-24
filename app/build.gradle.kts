@@ -67,6 +67,8 @@ android {
 tasks.withType<Test>().configureEach {
     systemProperty("screenshots", layout.buildDirectory.dir("screenshots").get().asFile.path)
     maxHeapSize = "3g"
+    // Classes run side by side; the machines of GitHub have 4 cores and 16 GB
+    maxParallelForks = 3
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
@@ -81,6 +83,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.compose)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.print)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.telephoto.coil)

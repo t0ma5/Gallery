@@ -1,0 +1,182 @@
+// What was done to a photo in the editor. Nothing touches the pixels before saving, so every step can be undone and
+// the quality only suffers once.
+package gallery.app.data
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import androidx.compose.runtime.Immutable
+import kotlin.math.roundToInt
+
+// Points in pixels of the original photo, as x, y, x, y
+@Immutable
+class Stroke(val points: FloatArray, val color: Int, val width: Float)
+
+// matrix: from the text (TEXT_SIZE high, its middle at 0, 0) to pixels of the original photo
+@Immutable
+data class Sticker(val text: String, val color: Int, val matrix: List<Float>)
+
+// Each from -1 to 1
+@Immutable
+data class Tone(val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f, val warmth: Float = 0f)
+
+// The part that is kept, each from 0 to 1 of the turned photo
+@Immutable
+data class Crop(val left: Float = 0f, val top: Float = 0f, val right: Float = 1f, val bottom: Float = 1f)
+
+@Immutable
+data class Edit(
+    // First mirrored, then turned by quarters to the right, then cropped, then made smaller
+    val isMirrored: Boolean = false,
+    val turns: Int = 0,
+    val crop: Crop = Crop(),
+    val scale: Float = 1f,
+    // In PhotoFilters
+    val filter: Int = 0,
+    val tone: Tone = Tone(),
+    val strokes: List<Stroke> = emptyList(),
+    val stickers: List<Sticker> = emptyList(),
+) {
+    // Can be written into the file without touching the pixels
+    val isOnlyTurned get() = copy(isMirrored = false, turns = 0) == Edit()
+
+    fun turned() = copy(turns = (turns + 1) % 4, crop = Crop(1 - crop.bottom, crop.left, 1 - crop.top, crop.right))
+
+    // What is seen gets mirrored, also when it was turned before
+    fun mirrored() = copy(isMirrored = !isMirrored, turns = (4 - turns) % 4, crop = crop.copy(left = 1 - crop.right, right = 1 - crop.left))
+}
+
+const val TEXT_SIZE = 100f
+
+// The size of the whole photo after turning
+fun Edit.turnedSize(width: Int, height: Int): Pair<Int, Int> = if (turns % 2 == 0) width to height else height to width
+
+// Of the finished photo
+fun Edit.finalSize(width: Int, height: Int): Pair<Int, Int> {
+    val (w, h) = turnedSize(width, height)
+    return ((crop.right - crop.left) * w * scale).roundToInt().coerceAtLeast(1) to ((crop.bottom - crop.top) * h * scale).roundToInt().coerceAtLeast(1)
+}
+
+// From pixels of the original to those of the turned photo
+fun Edit.turnMatrix(width: Int, height: Int): Matrix {
+    val matrix = Matrix()
+    if (isMirrored) {
+        matrix.postScale(-1f, 1f)
+        matrix.postTranslate(width.toFloat(), 0f)
+    }
+    matrix.postRotate(turns * 90f)
+    when (turns) {
+        1 -> matrix.postTranslate(height.toFloat(), 0f)
+        2 -> matrix.postTranslate(width.toFloat(), height.toFloat())
+        3 -> matrix.postTranslate(0f, width.toFloat())
+    }
+    return matrix
+}
+
+fun cropRect(crop: Crop, width: Int, height: Int) = RectF(crop.left * width, crop.top * height, crop.right * width, crop.bottom * height)
+
+fun toneMatrix(tone: Tone): ColorMatrix {
+    val matrix = ColorMatrix().apply { setSaturation(1 + tone.saturation) }
+    val contrast = 1 + tone.contrast
+    val shift = (1 - contrast) * 128 + tone.brightness * 100
+    matrix.postConcat(
+        ColorMatrix(
+            floatArrayOf(
+                contrast * (1 + tone.warmth * 0.35f), 0f, 0f, 0f, shift,
+                0f, contrast, 0f, 0f, shift,
+                0f, 0f, contrast * (1 - tone.warmth * 0.35f), 0f, shift,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
+    return matrix
+}
+
+class Painter(private val typeface: Typeface?) {
+    private val image = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TEXT_SIZE
+        textAlign = Paint.Align.CENTER
+        typeface = this@Painter.typeface
+    }
+
+    // bitmap: the photo, its filter already applied, in any size. width, height: of the original. matrix: from the original to the canvas.
+    fun draw(canvas: Canvas, bitmap: Bitmap, edit: Edit, width: Int, height: Int, matrix: Matrix) {
+        canvas.save()
+        canvas.concat(matrix)
+        image.colorFilter = if (edit.tone == Tone()) null else ColorMatrixColorFilter(toneMatrix(edit.tone))
+        canvas.drawBitmap(bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), image)
+        for (stroke in edit.strokes) {
+            line.color = stroke.color
+            line.strokeWidth = stroke.width
+            canvas.drawPath(pathOf(stroke.points), line)
+        }
+        for (sticker in edit.stickers) {
+            canvas.save()
+            canvas.concat(matrixOf(sticker.matrix))
+            text.color = sticker.color
+            canvas.drawText(sticker.text, 0f, -(text.ascent() + text.descent()) / 2, text)
+            canvas.restore()
+        }
+        canvas.restore()
+    }
+
+    // Around the middle of the text
+    fun boundsOf(sticker: Sticker): RectF {
+        val width = text.measureText(sticker.text)
+        return RectF(-width / 2, -TEXT_SIZE * 0.6f, width / 2, TEXT_SIZE * 0.6f)
+    }
+}
+
+// Through the middles between the points, which makes a round line
+private fun pathOf(points: FloatArray): Path {
+    val path = Path()
+    path.moveTo(points[0], points[1])
+    for (i in 2 until points.size step 2) {
+        path.quadTo(points[i - 2], points[i - 1], (points[i - 2] + points[i]) / 2, (points[i - 1] + points[i + 1]) / 2)
+    }
+    path.lineTo(points[points.size - 2], points[points.size - 1])
+    return path
+}
+
+fun matrixOf(values: List<Float>) = Matrix().apply { setValues(values.toFloatArray()) }
+
+fun Matrix.toList(): List<Float> = FloatArray(9).also { getValues(it) }.toList()
+
+// The bitmap of the source gets the filter, so it is not to be used afterwards
+fun render(source: Source, edit: Edit, painter: Painter): Bitmap {
+    val original = source.bitmap
+    val width = source.width
+    val height = source.height
+    val filtered = PhotoFilters[edit.filter].second.apply(original)
+    // A huge photo was read smaller than it is
+    val (outWidth, outHeight) = edit.copy(scale = minOf(edit.scale, original.width.toFloat() / width)).finalSize(width, height)
+    val colors = original.colorSpace
+    val out = if (colors != null) {
+        Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888, original.hasAlpha(), colors)
+    } else {
+        Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888, original.hasAlpha())
+    }
+    val (turnedWidth, turnedHeight) = edit.turnedSize(width, height)
+    val part = cropRect(edit.crop, turnedWidth, turnedHeight)
+    val matrix = edit.turnMatrix(width, height)
+    matrix.postTranslate(-part.left, -part.top)
+    matrix.postScale(outWidth / part.width(), outHeight / part.height())
+    if (!original.hasAlpha()) {
+        out.eraseColor(Color.BLACK)
+    }
+    painter.draw(Canvas(out), filtered, edit, width, height, matrix)
+    return out
+}

@@ -130,16 +130,18 @@ class Changes(private val context: Context, private val library: Library) {
     suspend fun rename(photo: Photo, name: String): Int? =
         edit(listOf(photo)) { resolver.update(it.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0 }
 
-    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it) { exif -> exif.rotate(degrees) } }
+    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it.uri) { exif -> exif.rotate(degrees) } }
 
-    fun changeExif(photo: Photo, change: (ExifInterface) -> Unit): Boolean = resolver.openFileDescriptor(photo.uri, "rw")?.use { file ->
+    fun refresh() = library.refresh()
+
+    fun changeExif(uri: Uri, change: (ExifInterface) -> Unit): Boolean = resolver.openFileDescriptor(uri, "rw")?.use { file ->
         val exif = ExifInterface(file.fileDescriptor)
         change(exif)
         exif.saveAttributes()
         true
     } ?: false
 
-    private fun copyOne(photo: Photo, place: Place): Uri? = create(photo.name, photo.mime, place, photo.taken) { output ->
+    fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? = create(name, photo.mime, place, photo.taken) { output ->
         val copied = openOriginal(photo.uri).use { it.copyTo(output) }
         if (photo.size in 1..<Long.MAX_VALUE && copied < photo.size) {
             throw IOException("Only $copied of ${photo.size} bytes")
@@ -147,8 +149,8 @@ class Changes(private val context: Context, private val library: Library) {
     }
 
     // With the place where it was taken, which Android leaves out otherwise
-    private fun openOriginal(uri: Uri): InputStream {
-        val source = if (context.checkSelfPermission(ACCESS_MEDIA_LOCATION) == PERMISSION_GRANTED) MediaStore.setRequireOriginal(uri) else uri
+    fun openOriginal(uri: Uri): InputStream {
+        val source = if (uri.authority == MediaStore.AUTHORITY && context.checkSelfPermission(ACCESS_MEDIA_LOCATION) == PERMISSION_GRANTED) MediaStore.setRequireOriginal(uri) else uri
         return resolver.openInputStream(source) ?: throw IOException("Can't open $uri")
     }
 

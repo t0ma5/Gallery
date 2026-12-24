@@ -80,6 +80,9 @@ sealed interface Ask {
 
 class PhotoActions(private val app: GalleryApp, private val context: Context, val messages: Messages) {
     var ask by mutableStateOf<Ask?>(null)
+
+    // Open in the editor
+    var editing by mutableStateOf<Photo?>(null)
     private val changes get() = app.changes
 
     private fun text(id: Int) = context.getString(id)

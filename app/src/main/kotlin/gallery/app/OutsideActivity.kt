@@ -45,7 +45,7 @@ class OutsideActivity : BaseActivity() {
                 if (pick != null) {
                     GalleryScreens(app, pick = pick, onPicked = ::give)
                 } else {
-                    single?.let { GalleryScreens(app, single = it, onClose = ::finish) }
+                    single?.let { GalleryScreens(app, single = it, toEdit = isEdit(intent), onClose = ::finish) }
                 }
             }
         }
@@ -61,6 +61,8 @@ class OutsideActivity : BaseActivity() {
         finish()
     }
 }
+
+private fun isEdit(intent: Intent) = intent.action == Intent.ACTION_EDIT
 
 fun pickOf(intent: Intent): Pick? {
     if (intent.action != Intent.ACTION_GET_CONTENT && intent.action != Intent.ACTION_PICK) {

@@ -1,0 +1,46 @@
+package gallery.app.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+
+// Words the user gives to photos. They stay in this app and belong to the place and name of the file, because Android
+// may number its photos anew.
+class Tags(context: Context) {
+    private val store = context.getSharedPreferences("tags", Context.MODE_PRIVATE)
+
+    private var all by mutableStateOf(store.all.mapNotNull { (key, value) -> (value as? Set<*>)?.let { key to it.map(Any?::toString).toSet() } }.toMap())
+
+    val known: List<String> get() = all.values.flatten().distinct().sortedBy { it.lowercase() }
+
+    private fun keyOf(volume: String, path: String, name: String) = "$volume:$path$name"
+    private fun keyOf(photo: Photo) = keyOf(photo.volume, photo.path, photo.name)
+
+    fun of(photo: Photo): Set<String> = all[keyOf(photo)].orEmpty()
+
+    fun add(photos: List<Photo>, tags: List<String>) = change(photos.associate { keyOf(it) to of(it) + tags })
+
+    fun remove(photos: List<Photo>, tag: String) = change(photos.associate { keyOf(it) to of(it) - tag })
+
+    // The file is somewhere else or has another name now
+    fun moved(photo: Photo, volume: String = photo.volume, path: String = photo.path, name: String = photo.name) {
+        val tags = of(photo)
+        if (tags.isNotEmpty()) {
+            change(mapOf(keyOf(photo) to emptySet(), keyOf(volume, path, name) to tags))
+        }
+    }
+
+    private fun change(changes: Map<String, Set<String>>) {
+        all = (all + changes).filterValues { it.isNotEmpty() }
+        store.edit {
+            for ((key, tags) in changes) {
+                if (tags.isEmpty()) remove(key) else putStringSet(key, tags)
+            }
+        }
+    }
+}
+
+// Commas make separate tags
+fun tagsIn(text: String): List<String> = text.split(',').map { it.trim().take(50) }.filter { it.isNotEmpty() }.distinct()

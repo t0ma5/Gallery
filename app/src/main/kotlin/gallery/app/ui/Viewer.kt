@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -163,6 +164,9 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                         )
                     }
                     IconAction(R.drawable.ic_share, stringResource(R.string.share), { actions.share(listOf(photo)) })
+                    if (isOurs && !photo.isVideo) {
+                        IconAction(R.drawable.ic_edit, stringResource(R.string.edit), { actions.editing = photo })
+                    }
                     IconAction(R.drawable.ic_info, stringResource(R.string.details), { actions.ask = Ask.Details(photo) })
                     if (isOurs) {
                         IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { actions.toBin(listOf(photo)) })
@@ -241,8 +245,9 @@ fun SystemBars(show: Boolean) {
 @Composable
 private fun WideColors() {
     val activity = LocalActivity.current ?: return
+    val view = LocalView.current
     DisposableEffect(activity) {
-        val screen = activity.display
+        val screen = view.display
         activity.window.colorMode = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && screen?.isHdr == true -> ActivityInfo.COLOR_MODE_HDR
             screen?.isWideColorGamut == true -> ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT

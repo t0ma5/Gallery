@@ -94,7 +94,15 @@ private enum class Where { ALL, FOLDERS, FAVORITES, VIDEOS, HIDDEN, BIN }
 
 // single: a photo that another app opened; pick: another app wants some
 @Composable
-fun GalleryScreens(app: GalleryApp, single: Photo? = null, pick: Pick? = null, onPicked: (List<Photo>) -> Unit = {}, onClose: () -> Unit = {}) {
+fun GalleryScreens(
+    app: GalleryApp,
+    single: Photo? = null,
+    // single is to be edited, not only shown
+    toEdit: Boolean = false,
+    pick: Pick? = null,
+    onPicked: (List<Photo>) -> Unit = {},
+    onClose: () -> Unit = {},
+) {
     val host = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undo = stringResource(R.string.undo)
@@ -103,10 +111,12 @@ fun GalleryScreens(app: GalleryApp, single: Photo? = null, pick: Pick? = null, o
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             when {
+                single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
                 single != null -> Outside(app, single, actions, onClose)
                 app.library.access == Access.NONE -> AskAccess(app.library)
                 else -> Browse(app, actions, pick, onPicked)
             }
+            actions.editing?.let { photo -> Editor(app, photo, isOurs = true, messages) { actions.editing = null } }
             AskBoxes(app, actions)
             SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
@@ -170,9 +180,12 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
         sorted(if (search.isNullOrBlank() || where == Where.BIN) base else base.filter { matches(texts[it.id].orEmpty(), search) }, sort)
     }
     val cells = remember(photos, sort) { cellsOf(photos, byDay = sort == Sort.NEWEST || sort == Sort.OLDEST) }
-    // Photos that are gone meanwhile are no longer chosen
     val ids = remember(photos) { photos.mapTo(HashSet()) { it.id } }
     val chosen = remember(selected, photos) { photos.filter { it.id in selected } }
+    // Photos that are gone meanwhile are no longer chosen, also when they come back
+    LaunchedEffect(ids) {
+        if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
+    }
     val inBin = where == Where.BIN
     val isSelecting = chosen.isNotEmpty() || inBin || pick?.many == true
     val showFolders = folder == null && (where == Where.FOLDERS || inHidden) && search.isNullOrBlank()
