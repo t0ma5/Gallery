@@ -171,7 +171,9 @@ fun ActionBox(title: String, text: String?, onClose: () -> Unit, actions: List<A
     Dialog(onClose) {
         Column(
             Modifier
-                .widthIn(max = 360.dp)
+                // Android measures a dialog at 320 dp first and then wider. If the box followed that,
+                // a text field in it would ask for a new layout without end.
+                .widthIn(max = 320.dp)
                 .background(MaterialTheme.colorScheme.background)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 .then(scrolling)

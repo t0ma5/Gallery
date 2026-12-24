@@ -119,8 +119,9 @@ class FakeMedia : ContentProvider() {
         return Bundle().apply { putParcelable("result", PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)) }
     }
 
-
-    // A drawn landscape in shades of gray, a little different for each photo
+    // A drawn landscape in shades of gray, a little different for each photo.
+    // One at a time, or another thread reads a half written file.
+    @Synchronized
     fun file(id: Long): File {
         val file = File(context!!.cacheDir, "photo-$id.jpg")
         if (!file.exists()) {
