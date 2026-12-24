@@ -1,0 +1,41 @@
+package gallery.app
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.gif.AnimatedImageDecoder
+import coil3.memory.MemoryCache
+import gallery.app.data.Library
+import gallery.app.data.Settings
+import gallery.app.data.ThumbFetcher
+import gallery.app.data.ThumbKeyer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class GalleryApp : Application(), SingletonImageLoader.Factory {
+    // Work that goes on when a screen is left or the phone is rotated
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    lateinit var settings: Settings
+        private set
+    lateinit var library: Library
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        settings = Settings(this)
+        library = Library(this, scope)
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
+        .components {
+            add(ThumbKeyer())
+            add(ThumbFetcher.Factory())
+            add(AnimatedImageDecoder.Factory())
+        }
+        .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.3).build() }
+        // Everything is on the phone already
+        .diskCache(null)
+        .build()
+}

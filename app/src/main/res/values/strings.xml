@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gallery</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="menu">Menu</string>
+    <string name="undo">Undo</string>
+    <string name="all">All</string>
+    <string name="folders">Folders</string>
+    <string name="favorites">Favorites</string>
+    <string name="videos">Videos</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="light_theme">Light theme</string>
+
+    <string name="access_title">Your photos stay here</string>
+    <string name="access_text">Gallery needs access to photos and videos to show them. It can\'t go online, so nothing leaves this phone.</string>
+    <string name="allow">Allow access</string>
+    <string name="open_settings">Open settings</string>
+    <string name="only_some">Only the photos you chose are shown</string>
+    <string name="choose_more">Choose more</string>
+
+    <string name="no_photos">No photos yet</string>
+    <string name="photo_label">Photo, %1$s</string>
+    <string name="video_label">Video, %1$s, %2$s</string>
+    <plurals name="items">
+        <item quantity="one">%,d item</item>
+        <item quantity="other">%,d items</item>
+    </plurals>
+</resources>

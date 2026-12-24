@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The G of Montserrat SemiBold, as high as the N of NoteSync -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M56.45,72.8Q52.17,72.8 48.59,71.42Q45.02,70.03 42.35,67.5Q39.69,64.97 38.23,61.52Q36.76,58.07 36.76,54Q36.76,49.93 38.23,46.48Q39.69,43.03 42.38,40.5Q45.07,37.97 48.67,36.58Q52.28,35.2 56.56,35.2Q61.21,35.2 64.94,36.71Q68.68,38.23 71.24,41.15L66.95,45.33Q64.81,43.19 62.33,42.17Q59.85,41.15 56.87,41.15Q54,41.15 51.55,42.09Q49.09,43.03 47.31,44.76Q45.54,46.48 44.57,48.83Q43.61,51.18 43.61,54Q43.61,56.77 44.57,59.12Q45.54,61.47 47.31,63.22Q49.09,64.97 51.49,65.91Q53.9,66.85 56.82,66.85Q59.54,66.85 62.07,65.99Q64.6,65.12 66.9,63.09L70.77,68.15Q67.89,70.45 64.11,71.63Q60.32,72.8 56.45,72.8Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M70.77,68.15L64.34,67.27V53.58H70.77Z" />
+</vector>
