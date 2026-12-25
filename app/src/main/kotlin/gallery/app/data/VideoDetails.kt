@@ -32,34 +32,49 @@ private val Text = typesOf("text", "sbtl", "subt", "clcp")
 // The first box of files this understands
 private val Beginnings = typesOf("ftyp", "moov", "mdat", "wide", "free", "skip", "pnot")
 
-// Where a video has its place, besides the lists of names and values
-private val Places = typesOf("\u00a9xyz", "loci")
+// Where a video has its place, besides the lists of names and values. The last ones are what cameras of
+// Nikon, Canon, Fuji and Panasonic noted about the shot, with the place in numbers.
+private val Places = typesOf("\u00a9xyz", "loci", "gps ", "gps0", "GPS ", "Exif", "NCDT", "CNTH", "MVTG", "PANA")
 
 // What players need, by where it is
-private val NeededInFile = typesOf("ftyp", "styp", "moof", "mfra", "mdat", "sidx", "ssix", "wide", "pssh")
+private val NeededInFile = typesOf("ftyp", "styp", "moof", "mfra", "mdat", "imda", "sidx", "ssix", "wide", "pssh")
 private val NeededInMovie = typesOf("mvex", "iods", "pssh", "clip", "ctab", "prfl", "rmra")
-private val NeededInTrack = typesOf("edts", "tref", "trgr", "load", "tapt", "clip", "matt", "txas")
+private val NeededInTrack = typesOf("edts", "trgr", "load", "tapt", "clip", "matt", "txas")
 
-// Tracks that can be seen or heard. All others hold what the phone or the camera measured, often the way it took.
+// Tracks that can be seen or heard. All others hold what the phone or the camera measured.
 private val Tracks = typesOf("vide", "soun", "auxv", "pict", "tmcd", "hint", "sdsm", "odsm", "text", "sbtl", "subt", "clcp")
 private val MeasuredFormats = typesOf("gpmd", "camm", "mebx", "rtmd", "djmd", "dbgi", "mett", "metx")
+
+// These say what is in them, for example where an iPhone focused. The place can be told from the rest.
+private val DescribedFormats = typesOf("mebx", "mett", "metx")
+
+// The time of day at the camera
+private val TimeCode = typeOf("tmcd")
 
 // This one tells players that the video is a 360° one
 private const val SPHERICAL = "ffcc8263f8554a938814587a02521fdd"
 
 private val TellsPlace = Regex("""latitude|exif:GPS|[+-]\d{2,6}\.\d+[+-]\d{3,7}\.\d+""", RegexOption.IGNORE_CASE)
-private val TellsPlaceInText = Regex("""GPS\s*[(:]|latitude\s*[:=]|[+-]\d{2,6}\.\d+[+-]\d{3,7}\.\d+""", RegexOption.IGNORE_CASE)
+private val TellsPlaceInText = Regex("""(GPS\s*[(:]|latitude\s*[:=])\s*[+-]?\d{1,3}\.\d|[+-]\d{2,6}\.\d+[+-]\d{3,7}\.\d+""", RegexOption.IGNORE_CASE)
 private val NameOfPlace = Regex("location|latitude|longitude|gps", RegexOption.IGNORE_CASE)
 
 private const val MOST_TABLE = 64L * 1024 * 1024
-private const val MOST_TEXT = 64 * 1024
+
+// Subtitles are much shorter
+private const val MOST_TEXT = 4 * 1024 * 1024
+
+// Read at once while looking for a place, and how much of it is looked at again with the next part
+private const val WINDOW = 1024 * 1024
+private const val OVERLAP = 256
+private const val MOST_XMP = 16L * 1024 * 1024
 
 fun cleanVideo(file: File, everything: Boolean) = RandomAccessFile(file, "rw").use { cleanVideo(it.channel, it.channel, everything) }
 
 // input and output: the same file. start, end: where the video is in it, for motion photos.
+// isBlind: Android blanks places in what this reads, because the app may not see them.
 // Throws before anything is written when the video is not understood. Done again it finishes what was interrupted.
-fun cleanVideo(input: FileChannel, output: FileChannel, everything: Boolean, start: Long = 0, end: Long = input.size()) {
-    val patches = VideoDetails(input, everything, start, end).find()
+fun cleanVideo(input: FileChannel, output: FileChannel, everything: Boolean, start: Long = 0, end: Long = input.size(), isBlind: Boolean = false) {
+    val patches = VideoDetails(input, everything, start, end, isBlind).find()
     val zeros = ByteArray(64 * 1024)
     for (patch in patches) {
         var at = patch.at
@@ -80,7 +95,13 @@ private class Patch(val at: Long, val end: Long, val bytes: ByteArray? = null)
 // body: where the content begins
 private class Box(val type: Int, val at: Long, val body: Long, val end: Long)
 
-private class VideoDetails(private val input: FileChannel, private val everything: Boolean, private val start: Long, private val end: Long) {
+private class VideoDetails(
+    private val input: FileChannel,
+    private val everything: Boolean,
+    private val start: Long,
+    private val end: Long,
+    private val isBlind: Boolean,
+) {
     private val patches = ArrayList<Patch>()
     private var media = emptyList<Box>()
     private var isInFragments = false
@@ -119,27 +140,58 @@ private class VideoDetails(private val input: FileChannel, private val everythin
         val inMedia = boxes.one("mdia").let { boxes(it.body, it.end) }
         val handler = inMedia.one("hdlr").let { read(it.body, 12, it.end).getInt(8) }
         val table = inMedia.one("minf").let { boxes(it.body, it.end) }.one("stbl").let { boxes(it.body, it.end) }
-        val format = table.one("stsd").let { if (it.end - it.body < 16) 0 else read(it.body, 16, it.end).getInt(12) }
+        val description = table.one("stsd")
+        val format = if (description.end - description.body < 16) 0 else read(description.body, 16, description.end).getInt(12)
         val isMeasured = handler !in Tracks || format in MeasuredFormats
-        if (isMeasured || handler in Text && !isInFragments && tellsPlace(samples(table))) {
+        val hasToGo = when {
+            everything && (isMeasured || handler == TimeCode) -> true
+            format in DescribedFormats -> isInFragments || contains(NameOfPlace, description.body, description.end) || tellsPlace(samples(table))
+            isMeasured -> true
+            else -> handler in Text && !isInFragments && tellsPlace(samples(table))
+        }
+        if (hasToGo) {
             if (isInFragments) throw IOException("What was measured is all over this video")
+            // The track goes last: until then a second try finds what is left of it
             samples(table).forEach { patches += Patch(it.first, it.last + 1) }
             remove(track)
             return
         }
+        checkPlaceOf(table)
         for (box in boxes) {
             when (box.type) {
                 typeOf("tkhd") -> times(box)
                 typeOf("mdia") -> Unit
+                // Not to a track that is gone
+                typeOf("tref") -> if (everything) boxes(box.body, box.end).filter { it.type == TimeCode }.forEach(::remove)
                 in NeededInTrack -> Unit
                 else -> other(box)
             }
         }
+        if (everything && handler == typeOf("vide")) compressorNames(description)
         for (box in inMedia) {
             when (box.type) {
                 typeOf("mdhd") -> times(box)
+                // Behind the kind is a name, often that of the camera
+                Handler -> if (everything) zero(minOf(box.body + 24, box.end), box.end)
                 UserData, Meta, Uuid, in Unused -> other(box)
             }
+        }
+    }
+
+    // What stays must not be in a box that gets emptied, whatever a repaired file looks like
+    private fun checkPlaceOf(table: List<Box>) {
+        val (chunks, isLong) = chunksOf(table)
+        for (chunk in 0 until chunks.unsigned(4)) {
+            val at = chunks.offset(chunk, isLong)
+            if (media.none { at >= it.body && at <= it.end }) throw IOException("Picture or sound is not where it should be")
+        }
+    }
+
+    // The name of the camera or its encoder in each kind of picture
+    private fun compressorNames(description: Box) {
+        if (description.end - description.body < 8) return
+        for (entry in boxes(description.body + 8, description.end)) {
+            if (entry.end - entry.at >= 86) zero(entry.at + 50, entry.at + 82)
         }
     }
 
@@ -169,7 +221,7 @@ private class VideoDetails(private val input: FileChannel, private val everythin
                     val name = names.getOrNull(item.type - 1)
                     when {
                         item.type in Places || item.type in Unused -> other(item)
-                        name != null && NameOfPlace.containsMatchIn(name) || TellsPlace.containsMatchIn(text(item)) -> value(item)
+                        name != null && NameOfPlace.containsMatchIn(name) || contains(TellsPlace, item.body, item.end) -> value(item)
                     }
                 }
                 else -> other(box)
@@ -200,7 +252,16 @@ private class VideoDetails(private val input: FileChannel, private val everythin
 
     // One this doesn't know. XMP only loses the place, others go as a whole when they tell one.
     private fun leaf(box: Box) {
+        if (box.end - box.body > MOST_XMP) {
+            if (contains(TellsPlace, box.body, box.end)) remove(box)
+            return
+        }
         val old = text(box)
+        if (isBlind && (old.all { it == '\u0000' } || "xmpmeta" in old || "rdf:" in old)) {
+            // There may be a place in it that can't be seen
+            remove(box)
+            return
+        }
         val new = withoutGps(old) { " ".repeat(it.length) }
         when {
             TellsPlace.containsMatchIn(new) -> remove(box)
@@ -230,12 +291,18 @@ private class VideoDetails(private val input: FileChannel, private val everythin
         if (to > from) patches += Patch(from, to)
     }
 
+    private fun chunksOf(table: List<Box>): Pair<ByteBuffer, Boolean> {
+        val isLong = table.any { it.type == typeOf("co64") }
+        return table.one(if (isLong) "co64" else "stco").let { read(it.body, it.end - it.body, it.end) } to isLong
+    }
+
+    private fun ByteBuffer.offset(chunk: Long, isLong: Boolean) = start + if (isLong) getLong(8 + (chunk * 8).toInt()) else unsigned(8 + (chunk * 4).toInt())
+
     // Where the content of a track is in the file
     private fun samples(table: List<Box>): List<LongRange> {
         val sizes = table.one("stsz").let { read(it.body, it.end - it.body, it.end) }
         val runs = table.one("stsc").let { read(it.body, it.end - it.body, it.end) }
-        val isLong = table.any { it.type == typeOf("co64") }
-        val chunks = table.one(if (isLong) "co64" else "stco").let { read(it.body, it.end - it.body, it.end) }
+        val (chunks, isLong) = chunksOf(table)
         val sameSize = sizes.unsigned(4)
         val count = sizes.unsigned(8)
         val runCount = runs.unsigned(4)
@@ -253,7 +320,7 @@ private class VideoDetails(private val input: FileChannel, private val everythin
                 while (sample < last) length += sizes.unsigned(12 + (sample++ * 4).toInt())
             }
             if (length == 0L) continue
-            val at = start + if (isLong) chunks.getLong(8 + (chunk * 8).toInt()) else chunks.unsigned(8 + (chunk * 4).toInt())
+            val at = chunks.offset(chunk, isLong)
             // Never over anything else, whatever a broken file says
             if (media.none { at >= it.body && at + length <= it.end }) throw IOException("A part of the video is not where it should be")
             found += at until at + length
@@ -292,7 +359,7 @@ private class VideoDetails(private val input: FileChannel, private val everythin
             list += Box(head.getInt(4), at, body, at + length)
             at += length
         }
-        if (to > at && TellsPlace.containsMatchIn(text(at, to))) zero(at, to)
+        if (to > at && contains(TellsPlace, at, to)) zero(at, to)
         return list
     }
 
@@ -301,6 +368,18 @@ private class VideoDetails(private val input: FileChannel, private val everythin
     private fun text(box: Box) = text(box.body, box.end)
 
     private fun text(from: Long, to: Long) = String(read(from, to - from, to).array(), Charsets.ISO_8859_1)
+
+    // In parts, as there are boxes and leftovers of any size
+    private fun contains(what: Regex, from: Long, to: Long): Boolean {
+        var at = from
+        while (at < to) {
+            val end = minOf(to, at + WINDOW)
+            if (what.containsMatchIn(text(at, end))) return true
+            if (end == to) break
+            at = end - OVERLAP
+        }
+        return false
+    }
 
     private fun ByteBuffer.unsigned(at: Int) = getInt(at).toLong() and 0xffffffffL
 

@@ -69,7 +69,8 @@ straightening, first release. Nothing has been tried on a real phone yet.
 - **Sharing without details** makes a copy. JPEG keeps its pixels, others are drawn anew. GIFs can't be cleaned and are left out.
 - **Details of videos** are written over inside the file, so nothing moves and picture and sound stay as they are. Tracks with
   what a camera measured (GPS, movement) go as a whole. A video that isn't understood completely is left alone, and sharing
-  leaves it out. What can be seen or heard in the video, such as a printed place, stays.
+  leaves it out. What is part of the picture stays: a printed place, and notes that some cameras of Sony and Panasonic hide in
+  the picture data.
 - **Drawing**: one finger draws, two zoom. A line is as thick on the screen as before, so it is finer in the photo when zoomed in.
 - **Tags** belong to the place and name of a file. They go along when this app moves or renames it, not when another app does.
 - **App lock** covers this app and its widget. Other apps still see the photos.

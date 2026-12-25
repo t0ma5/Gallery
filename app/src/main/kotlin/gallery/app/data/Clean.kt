@@ -49,10 +49,12 @@ fun strippedJpeg(bytes: ByteArray, target: File): File? {
     return target
 }
 
-// Copies of videos are large. A day later the other app surely has them.
+private const val HOUR = 60 * 60 * 1000L
+
+// Copies of videos are large. An hour later the other app surely has them.
 fun removeOldCopies(context: Context) {
-    val yesterday = System.currentTimeMillis() - 24 * 60 * 60 * 1000
-    File(context.cacheDir, "share").listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.deleteRecursively() }
+    val before = System.currentTimeMillis() - HOUR
+    File(context.cacheDir, "share").listFiles()?.filter { it.lastModified() < before }?.forEach { it.deleteRecursively() }
 }
 
 private fun cleanVideoCopy(context: Context, video: Photo, folder: File): File {

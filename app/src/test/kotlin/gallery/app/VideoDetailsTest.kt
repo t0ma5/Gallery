@@ -37,12 +37,12 @@ object Videos {
         box(
             "mdia",
             box("mdhd", ints(0, 1234567, 1234567, 1000, 3000)),
-            box("hdlr", ints(0, 0), letters(handler), ints(0, 0, 0)),
+            box("hdlr", ints(0, 0), letters(handler), ints(0, 0, 0), letters("Secret name")),
             box(
                 "minf",
                 box(
                     "stbl",
-                    box("stsd", ints(0, 1), box(format, ints(0, 0))),
+                    box("stsd", ints(0, 1), box(format, ByteArray(42), letters("Secret encoder".padEnd(32)), ByteArray(4))),
                     box("stsz", ints(0, 0, 3, length, length, length)),
                     box("stsc", ints(0, 2, 1, 2, 1, 2, 1, 1)),
                     box("stco", ints(0, 2), ints(*chunks)),
@@ -65,7 +65,7 @@ object Videos {
             box("mvhd", ints(0, 1234567, 1234567, 1000, 3000)),
             track("vide", "avc1", intArrayOf(at, at + 32), 8, box("uuid", spherical, letters("round"))),
             track(handler, format, intArrayOf(at + 16, at + 40), 8),
-            box("udta", box("\u00a9xyz", byteArrayOf(0, 18, 0x15, 0xc7.toByte()), letters(PLACE)), box("\u00a9mod", letters("Secret camera")), ints(0)),
+            box("udta", box("\u00a9xyz", byteArrayOf(0, 18, 0x15, 0xc7.toByte()), letters(PLACE)), box("\u00a9mod", letters("Secret camera")), box("gps0", letters("numbers")), ints(0)),
             box(
                 "meta",
                 box("hdlr", ints(0, 0), letters("mdta"), ints(0, 0, 0)),
@@ -96,8 +96,8 @@ class VideoDetailsTest {
         val new = clean(old, everything = false)
         assertEquals(old.size, new.size)
         val text = text(new)
-        for (gone in listOf("60.1", "024.9", "60,10", "\u00a9xyz", "gpmd")) assertFalse(gone, gone in text)
-        for (kept in listOf("Secret camera", "Secret maker", "b=\"kept\"", "avc1", "round", "ISO6709")) assertTrue(kept, kept in text)
+        for (gone in listOf("60.1", "024.9", "60,10", "\u00a9xyz", "gpmd", "numbers")) assertFalse(gone, gone in text)
+        for (kept in listOf("Secret camera", "Secret maker", "Secret name", "Secret encoder", "b=\"kept\"", "avc1", "round", "ISO6709")) assertTrue(kept, kept in text)
         // Picture and sound are where they were
         val at = text(old).indexOf(Videos.PICTURE)
         assertEquals(Videos.PICTURE + Videos.PICTURE + "\u0000".repeat(16) + Videos.PICTURE + "\u0000".repeat(8), text.substring(at, at + 48))
@@ -122,6 +122,24 @@ class VideoDetailsTest {
     }
 
     @Test
+    fun `what a phone noted goes with the place only when it tells one`() {
+        assertTrue("Focus 12" in text(clean(Videos.make("Focus 12", "meta", "mebx"), everything = false)))
+        assertFalse("+60.1+24" in text(clean(Videos.make("+60.1+24", "meta", "gpmd"), everything = false)))
+        assertFalse("Focus 12" in text(clean(Videos.make("Focus 12", "meta", "mebx"), everything = true)))
+        // The time of day
+        assertTrue("12:30:01" in text(clean(Videos.make("12:30:01", "tmcd", "tmcd"), everything = false)))
+        assertFalse("12:30:01" in text(clean(Videos.make("12:30:01", "tmcd", "tmcd"), everything = true)))
+    }
+
+    @Test
+    fun `places that may not be seen go unseen`() {
+        val file = folder.newFile().apply { writeBytes(Videos.join(Videos.make(), Videos.box("uuid", ByteArray(40)))) }
+        RandomAccessFile(file, "rw").use { cleanVideo(it.channel, it.channel, everything = false, isBlind = true) }
+        // The 360° mark and the readable one are left
+        assertEquals(2, text(file.readBytes()).split("uuid").size - 1)
+    }
+
+    @Test
     fun `a video inside a photo`() {
         val video = Videos.make()
         val file = folder.newFile().apply { writeBytes(Videos.join(ByteArray(500) { 5 }, video, ByteArray(30) { 6 })) }
@@ -143,6 +161,8 @@ class VideoDetailsTest {
                 val at = text(bytes).lastIndexOf("stco") + 12
                 ByteBuffer.wrap(bytes).putInt(at, 120)
             },
+            // The same for the picture
+            Videos.make().also { bytes -> ByteBuffer.wrap(bytes).putInt(text(bytes).indexOf("stco") + 12, 120) },
         )
         for (bytes in strange) {
             val file: File = folder.newFile().apply { writeBytes(bytes) }

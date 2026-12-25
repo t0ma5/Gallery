@@ -67,6 +67,7 @@ import gallery.app.data.coversWithFolderMoved
 import gallery.app.data.folderKey
 import gallery.app.data.readSource
 import gallery.app.data.removeLocation
+import gallery.app.data.removeOldCopies
 import gallery.app.data.replaceContent
 import gallery.app.data.sizeName
 import gallery.app.data.strippedJpeg
@@ -249,15 +250,27 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         start(Intent.createChooser(intent, null))
     }
 
+    private var isSharing = false
+
     // Without place, camera and date. What can't be cleaned is left out rather than shared as it is.
     fun shareClean(photos: List<Photo>) = work {
-        if (photos.any { it.canCleanVideo() }) {
+        if (isSharing || photos.any { it.canCleanVideo() }) {
             messages.show(text(R.string.preparing))
         }
+        // Tapped again while a long video is still being copied
+        if (isSharing) return@work
+        isSharing = true
+        try {
+            shareCopies(photos)
+        } finally {
+            isSharing = false
+        }
+    }
+
+    private suspend fun shareCopies(photos: List<Photo>) {
         val clean = withContext(Dispatchers.IO) {
-            val folder = File(context.cacheDir, "share")
-            // Those of last time; the other app has them by now
-            folder.deleteRecursively()
+            removeOldCopies(context)
+            val folder = File(context.cacheDir, "share/${System.currentTimeMillis()}")
             photos.mapIndexedNotNull { i, photo -> cleanCopy(app, photo, File(folder, "$i"))?.let { it to photo } }
         }
         if (clean.size < photos.size) {

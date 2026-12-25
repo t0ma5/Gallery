@@ -29,7 +29,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          # The list of files makes the name of the cache. Each job needs other libraries, so each has its own.
           cache: gradle
+          cache-dependency-path: |
+            gradle/libs.versions.toml
+            app/build.gradle.kts
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
       - name: Cache the Android files of the tests
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -61,6 +65,10 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            gradle/libs.versions.toml
+            app/build.gradle.kts
+            build.gradle.kts
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
       - name: Lint
         run: ./gradlew lintDebug --no-daemon
@@ -86,6 +94,10 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            gradle/libs.versions.toml
+            app/build.gradle.kts
+            app/proguard-rules.pro
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
       - name: Release signing
         env:

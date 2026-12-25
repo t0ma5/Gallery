@@ -629,7 +629,8 @@ private suspend fun PointerInputScope.drawGestures(
         val change = event.changes.firstOrNull { it.id == down.id } ?: break
         if (!change.pressed) break
         // Two fingers never come down at exactly the same time, so a short one is no line yet
-        isLine = isLine || change.uptimeMillis - down.uptimeMillis > 300 && (change.position - down.position).getDistance() > 24.dp.toPx()
+        val length = (change.position - down.position).getDistance()
+        isLine = isLine || length > 48.dp.toPx() || length > 24.dp.toPx() && change.uptimeMillis - down.uptimeMillis > 300
         if (change.positionChanged()) {
             change.historical.forEach { add(it.position) }
             add(change.position)

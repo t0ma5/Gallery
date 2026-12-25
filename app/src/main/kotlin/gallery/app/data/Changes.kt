@@ -143,6 +143,9 @@ class Changes(private val context: Context, private val library: Library, privat
         // The media index reports most problems this way: SecurityException, IllegalStateException, IllegalArgumentException
         Log.w("Gallery", "A photo was not changed", e)
         false
+    } catch (e: OutOfMemoryError) {
+        Log.w("Gallery", "Too big to change", e)
+        false
     }
 
     suspend fun move(photos: List<Photo>, place: Place): Int? = edit(photos) { photo ->
@@ -222,7 +225,7 @@ class Changes(private val context: Context, private val library: Library, privat
                 val exif = ExifInterface(file.fileDescriptor)
                 change(exif)
                 exif.saveAttributes()
-                !alsoClip || cleanClip(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel)
+                !alsoClip || cleanClip(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel, isBlind = true)
             } ?: false
         }
         val folder = File(context.cacheDir, "exif").apply { mkdirs() }
@@ -234,7 +237,7 @@ class Changes(private val context: Context, private val library: Library, privat
                 change(this)
                 saveAttributes()
             }
-            val isClean = !alsoClip || RandomAccessFile(work, "rw").use { cleanClip(it.channel, it.channel) }
+            val isClean = !alsoClip || RandomAccessFile(work, "rw").use { cleanClip(it.channel, it.channel, isBlind = false) }
             replaceContent(context, this, uri, work, backup)
             return isClean
         } finally {
@@ -243,14 +246,14 @@ class Changes(private val context: Context, private val library: Library, privat
         }
     }
 
-    private fun cleanClip(input: FileChannel, output: FileChannel): Boolean = attempt {
-        MotionPhoto.find(input)?.let { cleanVideo(input, output, everything = false, it.start, it.start + it.length) }
+    private fun cleanClip(input: FileChannel, output: FileChannel, isBlind: Boolean): Boolean = attempt {
+        MotionPhoto.find(input)?.let { cleanVideo(input, output, everything = false, it.start, it.start + it.length, isBlind) }
         true
     }
 
     // In the file itself: only what tells something is written over, which goes fast even for a long video
     fun cleanVideo(uri: Uri, everything: Boolean): Boolean = resolver.openFileDescriptor(uri, "rw")?.use { file ->
-        cleanVideo(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel, everything)
+        cleanVideo(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel, everything, isBlind = !seesLocation)
         true
     } ?: false
 
