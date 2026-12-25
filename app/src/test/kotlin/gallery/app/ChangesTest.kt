@@ -202,7 +202,7 @@ class ChangesTest : ScreenTest() {
         rule.runOnUiThread { app.library.refresh() }
         rule.onNodeWithText("FOLDERS").performClick()
         rule.onNodeWithText("Private").assertDoesNotExist()
-        menu("Show hidden folders")
+        menu("Folders hidden by apps")
         waitFor(5_000) { app.library.noMedia.size == 1 }
         rule.waitForIdle()
         rule.onNodeWithText("ALL").performClick()
