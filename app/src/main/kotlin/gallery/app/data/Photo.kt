@@ -29,6 +29,8 @@ data class Photo(
     val height: Int,
     val duration: Long,
     val isFavorite: Boolean,
+    // In a folder with a .nomedia file
+    val isNoMedia: Boolean = false,
 ) {
     val isVideo get() = mime.startsWith("video/")
 }

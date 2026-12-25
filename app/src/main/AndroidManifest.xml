@@ -101,11 +101,6 @@
                 android:resource="@xml/shared_files" />
         </provider>
 
-        <service
-            android:name=".data.TextService"
-            android:exported="false"
-            android:process=":text" />
-
         <receiver
             android:name=".Widget"
             android:exported="false"

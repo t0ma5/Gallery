@@ -96,7 +96,6 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.telephoto.coil)
     implementation(libs.jxl.coder)
-    implementation(libs.ppocr)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

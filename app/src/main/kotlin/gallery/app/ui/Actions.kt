@@ -3,7 +3,6 @@ package gallery.app.ui
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
@@ -22,8 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
@@ -56,21 +53,21 @@ import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Clip
 import gallery.app.data.Folder
+import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
 import gallery.app.data.Photo
 import gallery.app.data.Place
-import gallery.app.data.canHold
 import gallery.app.data.canTurn
 import gallery.app.data.cleanCopy
+import gallery.app.data.coversWithFolderMoved
 import gallery.app.data.folderKey
-import gallery.app.data.foldersOf
 import gallery.app.data.readSource
-import gallery.app.data.readText
 import gallery.app.data.removeLocation
 import gallery.app.data.replaceContent
 import gallery.app.data.sizeName
 import gallery.app.data.strippedJpeg
 import gallery.app.data.withCover
+import gallery.app.data.withFolderMoved
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +75,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+// How many folders are remembered that photos went to
+private const val MOST_LAST = 3
 
 // Short messages at the bottom; a new one replaces the one before
 class Messages(private val scope: CoroutineScope, private val host: SnackbarHostState, private val undoLabel: String) {
@@ -104,7 +104,8 @@ sealed interface Ask {
     class Smaller(val photos: List<Photo>) : Ask
     class Collage(val photos: List<Photo>) : Ask
     class Tag(val photos: List<Photo>) : Ask
-    class FoundText(val photo: Photo) : Ask
+    class RenameFolder(val folder: Folder) : Ask
+    class MoveFolder(val folder: Folder) : Ask
 }
 
 // A screen on top of the others
@@ -168,9 +169,49 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun put(photos: List<Photo>, place: Place, copy: Boolean) = work {
         val done = (if (copy) changes.copy(photos, place) else changes.move(photos, place)) ?: return@work
+        if (done > 0) {
+            val key = folderKey(place.volume, place.path)
+            app.settings.lastPlaces = (listOf(key) + app.settings.lastPlaces.lines().filter { it.isNotEmpty() && it != key }).take(MOST_LAST).joinToString("\n")
+        }
         val name = place.path.trimEnd('/').substringAfterLast('/')
         val sum = context.resources.getQuantityString(if (copy) R.plurals.copied else R.plurals.moved, done, done, name)
         messages.show(if (done == photos.size) sum else "$sum ${text(R.string.not_all)}")
+    }
+
+    fun renameFolder(folder: Folder, name: String) =
+        changeFolder(folder, folder.path.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }, name, context.getString(R.string.folder_renamed, name))
+
+    fun moveFolder(folder: Folder, parent: String) {
+        val into = if (parent.isEmpty()) text(R.string.storage_top) else parent.trimEnd('/')
+        changeFolder(folder, parent, folder.path.trimEnd('/').substringAfterLast('/'), context.getString(R.string.folder_moved, folder.name, into))
+    }
+
+    private fun changeFolder(folder: Folder, parent: String, name: String, done: String) = work {
+        val settings = app.settings
+        val old = folderKey(folder.volume, folder.path)
+        val new = folderKey(folder.volume, "$parent$name/")
+        // First of all, or a hidden folder would be seen for a moment under its new name
+        val hidden = settings.hidden
+        settings.hidden = hidden + withFolderMoved(hidden, old, new)
+        val result = changes.moveFolder(folder, parent, name)
+        when (result) {
+            FolderResult.DONE -> {
+                settings.hidden = withFolderMoved(hidden, old, new)
+                settings.pinned = withFolderMoved(settings.pinned, old, new)
+                settings.covers = coversWithFolderMoved(settings.covers, old, new)
+                settings.lastPlaces = settings.lastPlaces.lines().joinToString("\n") { if (it.startsWith(old)) new + it.removePrefix(old) else it }
+            }
+            // Some are here and some are there: both stay hidden
+            FolderResult.PARTLY -> Unit
+            else -> settings.hidden = hidden
+        }
+        when (result) {
+            FolderResult.DONE -> messages.show(done)
+            FolderResult.PARTLY -> messages.show(text(R.string.folder_partly))
+            FolderResult.EXISTS -> messages.show(text(R.string.folder_exists))
+            FolderResult.FAILED -> messages.show(text(R.string.folder_not_changed))
+            FolderResult.REFUSED -> Unit
+        }
     }
 
     fun rename(photo: Photo, name: String) = work {
@@ -259,11 +300,6 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun saveClip(photo: Photo, clip: Clip) = work { messages.show(text(if (gallery.app.data.saveClip(app, app.changes, photo, clip)) R.string.saved else R.string.not_saved)) }
 
-    fun copyText(words: String) {
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, words))
-        ask = null
-    }
-
     fun openWith(photo: Photo) =
         start(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(photo.uri, photo.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
 
@@ -341,6 +377,14 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
                 close()
             },
         )
+        is Ask.RenameFolder -> RenameFolderBox(ask.folder, close) {
+            actions.renameFolder(ask.folder, it)
+            close()
+        }
+        is Ask.MoveFolder -> MoveFolderBox(app, ask.folder, close) {
+            actions.moveFolder(ask.folder, it)
+            close()
+        }
         is Ask.Details -> DetailsBox(ask.photo, app.tags.of(ask.photo), actions, close)
         is Ask.Clean -> ChoiceBox(R.string.remove_details, R.string.clean_text, listOf(R.string.only_location, R.string.everything), close) {
             actions.clean(ask.photos, everything = it == 1)
@@ -350,19 +394,6 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
         }
         is Ask.Collage -> CollageBox(app, ask.photos, actions.messages, close)
         is Ask.Tag -> TagsBox(app.tags, ask.photos, close)
-        is Ask.FoundText -> {
-            var found by remember { mutableStateOf<String?>(null) }
-            val failed = stringResource(R.string.cant_read_text)
-            LaunchedEffect(ask) {
-                val text = readText(app, ask.photo)
-                if (text == null) {
-                    actions.messages.show(failed)
-                    close()
-                }
-                found = text
-            }
-            FoundTextBox(found, actions::copyText, close)
-        }
     }
 }
 
@@ -374,45 +405,6 @@ private fun ChoiceBox(title: Int, text: Int, choices: List<Int>, onClose: () -> 
                 BoxRow(stringResource(choice), null) {
                     onClose()
                     onChoose(i)
-                }
-            }
-        }
-    }
-}
-
-// Where to move or copy to
-@Composable
-private fun FolderBox(app: GalleryApp, ask: Ask.Move, onClose: () -> Unit, onPick: (Place) -> Unit) {
-    val hasVideo = ask.photos.any { it.isVideo }
-    val hasPhoto = ask.photos.any { !it.isVideo }
-    val from = ask.photos.map { it.folderId }.distinct().singleOrNull()
-    val all = app.library.photos.orEmpty()
-    val seesAll = app.library.seesAll
-    val folders = remember(all, seesAll) {
-        foldersOf(all, app.settings.pinned).filter { canHold(it.path, isVideo = hasVideo && !hasPhoto, seesAll) && (ask.copy || it.id != from) }
-    }
-    var newName by rememberSaveable { mutableStateOf<String?>(null) }
-    val name = newName
-    val volume = ask.photos.map { it.volume }.distinct().singleOrNull() ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
-    val make = { onPick(Place(volume, "Pictures/${fileName(name.orEmpty())}/")) }
-    ActionBox(
-        stringResource(if (ask.copy) R.string.copy_to else R.string.move_to),
-        null,
-        onClose,
-        listOfNotNull(
-            Action(stringResource(R.string.cancel), onClick = onClose),
-            Action(stringResource(if (ask.copy) R.string.copy else R.string.move), strong = true, onClick = make).takeIf { !name.isNullOrBlank() && fileName(name).isNotEmpty() },
-        ),
-        scroll = false,
-    ) {
-        if (name != null) {
-            NameField(name, { newName = it }, stringResource(R.string.folder_name)) { if (fileName(name).isNotEmpty()) make() }
-        } else {
-            LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                item { BoxRow(stringResource(R.string.new_folder), null) { newName = "" } }
-                items(folders, Folder::id) { folder ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    BoxRow(folder.name, pluralStringResource(R.plurals.items, folder.count, folder.count)) { onPick(Place(folder.volume, folder.path)) }
                 }
             }
         }

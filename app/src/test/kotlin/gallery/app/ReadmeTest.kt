@@ -61,6 +61,8 @@ class ReadmeTest : ScreenTest() {
         waitForPhotos(albums.sumOf { it.count })
         rule.runOnUiThread { app.settings.pinned = setOf("DCIM/Camera/", "Pictures/Family/", "Pictures/Lapland 2026/").map { folderKey("external_primary", it) }.toSet() }
 
+        rule.runOnUiThread { app.settings.lastPlaces = listOf("Pictures/Tampere/", "Pictures/Cats/").joinToString("\n") { folderKey("external_primary", it) } }
+
         screen("photos")
         rule.onNodeWithText("FOLDERS").performClick()
         screen("folders")
@@ -107,7 +109,7 @@ class ReadmeTest : ScreenTest() {
         rule.onNodeWithText("STRUCK").performClick()
         screen("editor-filters")
         rule.onNodeWithContentDescription("Crop").performClick()
-        rule.onNodeWithText("1:1").performClick()
+        rule.onNodeWithContentDescription("Straighten").performTouchInput { click(center + Offset(60f, 0f)) }
         screen("editor-crop")
         // Out of the tool, then out of the editor
         repeat(2) {

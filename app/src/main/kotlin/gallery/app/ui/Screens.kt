@@ -68,6 +68,7 @@ import gallery.app.data.Folder
 import gallery.app.data.Library
 import gallery.app.data.Photo
 import gallery.app.data.Sort
+import gallery.app.data.canChangeFolder
 import gallery.app.data.canTurn
 import gallery.app.data.cellsOf
 import gallery.app.data.coversOf
@@ -169,10 +170,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(emptySet()) }
     var askSort by remember { mutableStateOf(false) }
     var askInfo by remember { mutableStateOf(false) }
+    // In the open folder
+    var onlyFavorites by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(begin) {
         if (begin != null) {
             folderId = null
+            onlyFavorites = false
             selected = emptySet()
             openId = begin.photo
             words = if (begin.place == "search") "" else null
@@ -187,8 +191,9 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
 
     val everything = library.photos ?: return
     val hidden = settings.hidden
-    val known = remember(everything, pick) {
-        if (pick == null) everything else everything.filter { if (it.isVideo) pick.videos else pick.images }
+    val noMedia = library.noMedia
+    val known = remember(everything, noMedia, pick) {
+        if (pick == null) everything + noMedia else everything.filter { if (it.isVideo) pick.videos else pick.images }
     }
     val inHidden = where == Where.HIDDEN && pick == null
     val all = remember(known, hidden, inHidden) { known.filter { isHidden(it, hidden) == inHidden } }
@@ -199,13 +204,16 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val search = words
     val sort = Sort.entries.find { it.name == settings.sort } ?: Sort.NEWEST
     val texts = remember(all, search != null) { if (search != null) all.associate { it.id to searchText(it, app.tags.of(it)) } else emptyMap() }
-    val photos = remember(all, where, folder?.id, search, sort, library.bin) {
+    val photos = remember(all, where, folder?.id, search, sort, library.bin, onlyFavorites) {
+        // Those from folders with a .nomedia file are only in their folders
+        val listed = if (noMedia.isEmpty()) all else all.filterNot { it.isNoMedia }
         val base = when {
             where == Where.BIN -> library.bin
-            folder != null -> all.filter { it.folderId == folder.id }
-            where == Where.FAVORITES -> all.filter { it.isFavorite }
-            where == Where.VIDEOS -> all.filter { it.isVideo }
-            else -> all
+            folder != null -> all.filter { it.folderId == folder.id && (!onlyFavorites || it.isFavorite) }
+            where == Where.FAVORITES -> listed.filter { it.isFavorite }
+            where == Where.VIDEOS -> listed.filter { it.isVideo }
+            (where == Where.FOLDERS || inHidden) && search.isNullOrBlank() -> all
+            else -> listed
         }
         sorted(if (search.isNullOrBlank() || where == Where.BIN) base else base.filter { matches(texts[it.id].orEmpty(), search) }, sort)
     }
@@ -215,6 +223,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     // Photos that are gone meanwhile are no longer chosen, also when they come back
     LaunchedEffect(ids) {
         if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
+    }
+    // It was renamed, moved or emptied. Coming back later must not open it by itself.
+    LaunchedEffect(folder == null) {
+        if (folder == null) {
+            folderId = null
+            onlyFavorites = false
+        }
     }
     val inBin = where == Where.BIN
     val isSelecting = chosen.isNotEmpty() || inBin || pick?.many == true
@@ -226,7 +241,10 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
         when {
             chosen.isNotEmpty() -> clear()
             search != null -> words = null
-            folder != null -> folderId = null
+            folder != null -> {
+                folderId = null
+                onlyFavorites = false
+            }
             else -> where = Where.ALL
         }
     }
@@ -258,10 +276,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     if (!inBin && !inHidden) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, folderGrid, showFolders, inBin, inHidden, pick != null, { askSort = true }, { askInfo = true }, { where = Where.BIN }, {
+                    MainMenu(app, actions, folder, onlyFavorites, { onlyFavorites = it }, folderGrid, showFolders, inBin, inHidden, pick != null, { askSort = true }, { askInfo = true }, { where = Where.BIN }, {
                         val open = { where = Where.HIDDEN }
                         if (app.lock.isOn && app.lock.isPossible && activity != null) askForUnlock(activity, open) else open()
-                    }) { folderId = null }
+                    }) {
+                        folderId = null
+                        onlyFavorites = false
+                    }
                 }
             }
             if (library.access == Access.SOME && !inBin) {
@@ -293,6 +314,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                             inBin -> R.string.bin_empty
                             inHidden -> R.string.no_hidden
                             !search.isNullOrBlank() -> R.string.nothing_found
+                            folder != null -> R.string.no_favorites
                             else -> R.string.no_photos
                         },
                     ),
@@ -300,7 +322,10 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 showFolders -> {
                     val resources = LocalResources.current
                     val choices = { it: Folder -> folderChoices(app, actions, resources, it, folderGrid, inHidden) {} }
-                    FolderGrid(folders, folderGrid, settings, choices.takeIf { pick == null }) { folderId = it.id }
+                    FolderGrid(folders, folderGrid, settings, choices.takeIf { pick == null }) {
+                        folderId = it.id
+                        onlyFavorites = false
+                    }
                 }
                 else -> PhotoGrid(cells, grid, settings.columns, { settings.columns = it }, selected, isSelecting, { selected = it }) {
                     if (pick != null) onPicked(listOf(it.photo)) else openId = it.photo.id
@@ -421,6 +446,7 @@ private fun folderChoices(
 ): List<Choice> {
     val settings = app.settings
     val key = folderKey(folder.volume, folder.path)
+    val canChange = canChangeFolder(folder.path, app.library.seesAll)
     return listOfNotNull(
         Choice(if (folder.isPinned) R.string.unpin else R.string.pin) {
             settings.pinned = if (folder.isPinned) settings.pinned - key else settings.pinned + key
@@ -433,6 +459,8 @@ private fun folderChoices(
             if (!inHidden) actions.messages.show(resources.getString(R.string.folder_hidden))
             onGone()
         },
+        Choice(R.string.rename_folder, divider = true) { actions.ask = Ask.RenameFolder(folder) }.takeIf { canChange },
+        Choice(R.string.move_folder) { actions.ask = Ask.MoveFolder(folder) }.takeIf { canChange },
     )
 }
 
@@ -441,6 +469,8 @@ private fun MainMenu(
     app: GalleryApp,
     actions: PhotoActions,
     folder: Folder?,
+    onlyFavorites: Boolean,
+    onOnlyFavorites: (Boolean) -> Unit,
     folderGrid: LazyGridState,
     showFolders: Boolean,
     inBin: Boolean,
@@ -466,6 +496,15 @@ private fun MainMenu(
         listOf(
             Choice(R.string.folder_tiles, !settings.folderList) { settings.folderList = !settings.folderList },
             Choice(R.string.folder_info, action = onInfo),
+            Choice(R.string.no_media_folders, settings.noMedia && app.library.seesAll) {
+                if (app.library.seesAll) {
+                    settings.noMedia = !settings.noMedia
+                    app.library.refresh()
+                } else {
+                    settings.noMedia = true
+                    actions.askAllFiles()
+                }
+            },
         )
     }
     MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
@@ -475,7 +514,7 @@ private fun MainMenu(
                 Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
             isPicking -> listOf(Choice(R.string.sort_by, action = onSort)) + look
-            folder != null -> listOf(Choice(R.string.sort_by, action = onSort)) +
+            folder != null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.only_favorites, onlyFavorites) { onOnlyFavorites(!onlyFavorites) }) +
                 folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
             inHidden -> listOf(Choice(R.string.sort_by, action = onSort)) + look
             else -> listOf(Choice(R.string.sort_by, action = onSort)) + look + listOfNotNull(

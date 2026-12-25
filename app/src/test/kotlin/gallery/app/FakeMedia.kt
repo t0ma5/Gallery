@@ -38,11 +38,12 @@ class FakeMedia : ContentProvider() {
         favorite: Boolean = false,
         trashed: Boolean = false,
         size: Long = 1_234_567L,
+        noMedia: Boolean = false,
     ): Long {
         val id = ++lastId
         rows += mutableMapOf(
             FileColumns._ID to id,
-            FileColumns.MEDIA_TYPE to if (mime.startsWith("video/")) FileColumns.MEDIA_TYPE_VIDEO else FileColumns.MEDIA_TYPE_IMAGE,
+            FileColumns.MEDIA_TYPE to if (noMedia) FileColumns.MEDIA_TYPE_NONE else if (mime.startsWith("video/")) FileColumns.MEDIA_TYPE_VIDEO else FileColumns.MEDIA_TYPE_IMAGE,
             FileColumns.DISPLAY_NAME to name,
             FileColumns.BUCKET_ID to folder.hashCode().toLong(),
             FileColumns.BUCKET_DISPLAY_NAME to folder.trim('/').substringAfterLast('/'),

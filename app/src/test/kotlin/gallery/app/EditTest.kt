@@ -73,6 +73,38 @@ class EditTest {
     }
 
     @Test
+    fun `a straightened photo has no empty corners`() {
+        val red = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        for (angle in listOf(-15f, -3.2f, 0.4f, 15f)) {
+            val image = render(Source(red.copy(Bitmap.Config.ARGB_8888, true), 400, 200, false), Edit(angle = angle), Painter(null))
+            for (x in 0 until image.width step 3) for (y in listOf(1, image.height - 2)) assertEquals("$angle", "red", name(image.getPixel(x, y)))
+            assertEquals(2f, image.width.toFloat() / image.height, 0.05f)
+            assertTrue(image.width < 400)
+        }
+    }
+
+    @Test
+    fun `straightening goes along with turning and mirroring`() {
+        assertEquals(-5f, Edit(angle = 5f).mirrored().angle)
+        assertFalse(Edit(angle = 5f).isOnlyTurned)
+        // To the right: what was above in the middle is more to the right
+        val line = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            for (y in 0 until 200) for (x in 94..106) setPixel(x, y, Color.BLACK)
+        }
+        fun blackAt(edit: Edit, x: Float, y: Float): Boolean {
+            val image = render(Source(line.copy(Bitmap.Config.ARGB_8888, true), 200, 200, false), edit, Painter(null))
+            return name(image.getPixel((x * image.width).toInt(), (y * image.height).toInt())) == "black"
+        }
+        val edit = Edit(angle = 10f)
+        assertTrue(blackAt(edit, 0.57f, 0.1f))
+        assertFalse(blackAt(edit, 0.43f, 0.1f))
+        assertTrue(blackAt(edit.mirrored(), 0.43f, 0.1f))
+        assertTrue(blackAt(edit.turned(), 0.9f, 0.57f))
+        assertTrue(blackAt(edit.turned().mirrored(), 0.1f, 0.57f))
+    }
+
+    @Test
     fun `lines stay where they were drawn`() {
         val line = Stroke(floatArrayOf(2f, 3f, 5f, 3f), Color.BLACK, 6f)
         assertEquals(listOf("black", "green", "blue", "white"), look(render(Edit(strokes = listOf(line)))))

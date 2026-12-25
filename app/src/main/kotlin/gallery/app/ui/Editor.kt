@@ -81,6 +81,7 @@ import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Crop
 import gallery.app.data.Edit
+import gallery.app.data.MOST_ANGLE
 import gallery.app.data.Painter
 import gallery.app.data.Photo
 import gallery.app.data.PhotoFilters
@@ -99,7 +100,9 @@ import gallery.app.data.saveEdit
 import gallery.app.data.toList
 import gallery.app.data.turnMatrix
 import gallery.app.data.turnedSize
+import gallery.app.data.zoom
 import java.io.IOException
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -301,7 +304,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                     Tool.CROP -> CropTools(edit, from, ratio, { new ->
                         ratio = new
                         if (new != null) state.change { it.copy(crop = largestCrop(new, it, from)) }
-                    }, { state.change { it.turned() } }, { state.change { it.mirrored() } }) { askSize = true }
+                    }, { angle -> state.change("angle") { it.copy(angle = angle) } }, { state.change { it.turned() } }, { state.change { it.mirrored() } }) { askSize = true }
                     Tool.TUNE -> TuneTools(edit.tone) { key, tone -> state.change(key) { it.copy(tone = tone) } }
                     Tool.FILTER -> FilterTools(from, edit.filter) { new -> state.change { it.copy(filter = new) } }
                     Tool.DRAW -> Column {
@@ -383,6 +386,9 @@ private class Shown(edit: Edit, source: Source, areaWidth: Float, areaHeight: Fl
     val matrix: Matrix
     val clip: RectF
     val scale: Float
+
+    // From a pixel of the original to the screen
+    val photoScale: Float
     private val left: Float
     private val top: Float
 
@@ -397,6 +403,7 @@ private class Shown(edit: Edit, source: Source, areaWidth: Float, areaHeight: Fl
         // Room for the corners at the edge
         val space = if (isWhole) 24f else 0f
         scale = minOf((areaWidth - 2 * space) / part.width(), (areaHeight - 2 * space) / part.height())
+        photoScale = scale * edit.zoom(source.width, source.height)
         left = (areaWidth - part.width() * scale) / 2 - part.left * scale
         top = (areaHeight - part.height() * scale) / 2 - part.top * scale
         matrix = edit.turnMatrix(source.width, source.height).apply {
@@ -404,7 +411,7 @@ private class Shown(edit: Edit, source: Source, areaWidth: Float, areaHeight: Fl
             postTranslate(left, top)
         }
         clip = RectF(left + part.left * scale, top + part.top * scale, left + part.right * scale, top + part.bottom * scale)
-        frame = listOf(edit.turns, edit.isMirrored, clip.left, clip.top, scale, left, top)
+        frame = listOf(edit.turns, edit.isMirrored, edit.angle, clip.left, clip.top, scale, left, top)
     }
 
     fun toOriginal(at: Offset): Offset {
@@ -539,7 +546,7 @@ private suspend fun PointerInputScope.drawGestures(shown: Shown, color: Int, wid
         points += point.x
         points += point.y
     }
-    fun stroke() = Stroke(points.toFloatArray(), color, width / shown.scale)
+    fun stroke() = Stroke(points.toFloatArray(), color, width / shown.photoScale)
     add(down.position)
     // A dot
     add(down.position + Offset(0.5f, 0f))
@@ -596,7 +603,7 @@ private suspend fun PointerInputScope.stickerGestures(
         matrix.postRotate(turn, center.x, center.y)
         matrix.postTranslate(pan.x, pan.y)
         matrix.postConcat(back)
-        val size = matrix.toList().let { hypot(it[0], it[3]) } * TEXT_SIZE * shown.scale
+        val size = matrix.toList().let { hypot(it[0], it[3]) } * TEXT_SIZE * shown.photoScale
         if (size > 8 || zoom >= 1f) {
             onChange(key, index, sticker.copy(matrix = matrix.toList()))
         }
@@ -605,7 +612,7 @@ private suspend fun PointerInputScope.stickerGestures(
 }
 
 @Composable
-private fun CropTools(edit: Edit, source: Source, ratio: Float?, onRatio: (Float?) -> Unit, onTurn: () -> Unit, onMirror: () -> Unit, onSize: () -> Unit) {
+private fun CropTools(edit: Edit, source: Source, ratio: Float?, onRatio: (Float?) -> Unit, onAngle: (Float) -> Unit, onTurn: () -> Unit, onMirror: () -> Unit, onSize: () -> Unit) {
     val (w, h) = edit.turnedSize(source.width, source.height)
     val ratios = listOf(
         null to stringResource(R.string.free),
@@ -618,6 +625,15 @@ private fun CropTools(edit: Edit, source: Source, ratio: Float?, onRatio: (Float
     ).distinctBy { it.first }
     Column {
         Tabs(ratios, ratio, onRatio)
+        Row(Modifier.padding(horizontal = SidePadding), verticalAlignment = Alignment.CenterVertically) {
+            val label = stringResource(R.string.straighten)
+            val degrees = String.format(Locale.ENGLISH, "%.1f°", edit.angle)
+            Caps(label, Modifier.width(104.dp), MaterialTheme.typography.labelSmall, MaterialTheme.colorScheme.onSurfaceVariant)
+            // In tenths, and easy to find the middle again
+            val change = { value: Float -> onAngle(((value * 2 - 1) * MOST_ANGLE * 10).roundToInt().let { if (abs(it) < 4) 0 else it } / 10f) }
+            SeekLine((edit.angle / MOST_ANGLE + 1) / 2, change, label, Modifier.weight(1f), degrees, middle = true)
+            Text(degrees, Modifier.width(52.dp), MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+        }
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             IconAction(R.drawable.ic_rotate, stringResource(R.string.rotate), onTurn)
             IconAction(R.drawable.ic_mirror, stringResource(R.string.mirror), onMirror)

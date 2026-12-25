@@ -4,6 +4,9 @@ import android.graphics.BitmapFactory
 import android.provider.MediaStore.MediaColumns
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -103,6 +106,89 @@ class ChangesTest : ScreenTest() {
         val copy = media.rows.last()
         assertEquals("Lakeview.jpg", copy[MediaColumns.DISPLAY_NAME])
         assertArrayEquals(media.file(6).readBytes(), media.file(copy[MediaColumns._ID] as Long).readBytes())
+    }
+
+    @Test
+    fun `a new folder inside another, and the last used folder comes first`() {
+        waitForPhotos()
+        longPress("Photo, IMG_5.jpg")
+        menu("Move to folder")
+        rule.onNodeWithText("New folder").performClick()
+        rule.onNodeWithContentDescription("Name of the folder").performTextInput("Best")
+        rule.onNodeWithText("Pictures").performClick()
+        rule.onNodeWithText("DCIM/Camera").performClick()
+        picture("new-folder")
+        rule.onNodeWithText("MOVE").performClick()
+        waitFor(5_000) { app.library.photos?.count { it.path == "DCIM/Camera/Best/" } == 1 }
+        rule.waitForIdle()
+        assertEquals("external_primary:DCIM/Camera/Best/", app.settings.lastPlaces)
+        longPress("Photo, IMG_4.jpg")
+        menu("Move to folder")
+        rule.onNodeWithText("LAST USED").assertIsDisplayed()
+        rule.onNodeWithText("Best").performClick()
+        waitFor(5_000) { app.library.photos?.count { it.path == "DCIM/Camera/Best/" } == 2 }
+    }
+
+    @Test
+    fun `a folder is renamed and moved, and stays pinned`() {
+        waitForPhotos()
+        rule.runOnUiThread { app.settings.pinned = setOf("external_primary:Pictures/Screenshots/") }
+        val photo = app.library.photos!!.first { it.folder == "Screenshots" }
+        rule.runOnUiThread { app.tags.add(listOf(photo), listOf("Lake")) }
+        rule.onNodeWithText("FOLDERS").performClick()
+        fun hold(folder: String, entry: String) {
+            rule.onNodeWithText(folder).performTouchInput { longClick() }
+            rule.onNodeWithText(entry).performClick()
+            rule.waitForIdle()
+        }
+        hold("Screenshots", "Rename folder")
+        rule.onNode(hasSetTextAction()).performTextReplacement("Shots")
+        rule.onNodeWithText("RENAME").performClick()
+        waitFor(5_000) { app.library.photos?.count { it.path == "Pictures/Shots/" } == 5 }
+        waitFor(5_000) { app.settings.pinned == setOf("external_primary:Pictures/Shots/") }
+        rule.waitForIdle()
+        assertEquals(setOf("Lake"), app.tags.of(app.library.photos!!.first { it.id == photo.id }))
+        hold("Shots", "Move folder")
+        picture("move-folder")
+        rule.onNodeWithText("DCIM/Camera").performClick()
+        waitFor(5_000) { app.library.photos?.count { it.path == "DCIM/Camera/Shots/" } == 5 }
+        waitFor(5_000) { app.settings.pinned == setOf("external_primary:DCIM/Camera/Shots/") }
+        rule.waitForIdle()
+        // The name is taken: nothing happens
+        media.add("Other.jpg", "DCIM/Camera/Taken/", daysAgo(4))
+        media.changed()
+        waitForPhotos(22)
+        hold("Shots", "Rename folder")
+        rule.onNode(hasSetTextAction()).performTextReplacement("taken")
+        rule.onNodeWithText("RENAME").performClick()
+        waitFor(5_000) { rule.onAllNodesWithText("There is already a folder with this name").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(5, app.library.photos?.count { it.path == "DCIM/Camera/Shots/" })
+    }
+
+    @Test
+    fun `folders with a nomedia file are only in the folders`() {
+        media.add("Secret.jpg", "Pictures/Private/", daysAgo(0, 20), noMedia = true)
+        media.add("Small.jpg", "DCIM/.thumbnails/", daysAgo(0, 20), noMedia = true)
+        waitForPhotos()
+        setAllFiles(true)
+        rule.runOnUiThread { app.library.refresh() }
+        rule.onNodeWithText("FOLDERS").performClick()
+        rule.onNodeWithText("Private").assertDoesNotExist()
+        menu("Folders with .nomedia")
+        waitFor(5_000) { app.library.noMedia.size == 1 }
+        rule.waitForIdle()
+        rule.onNodeWithText("ALL").performClick()
+        rule.onNodeWithContentDescription("Photo, Secret.jpg").assertDoesNotExist()
+        rule.onNodeWithText("FOLDERS").performClick()
+        rule.onNodeWithText("Private").performClick()
+        rule.onNodeWithContentDescription("Photo, Secret.jpg").assertIsDisplayed()
+        longPress("Photo, Secret.jpg")
+        rule.onNodeWithContentDescription("Delete").performClick()
+        waitFor(5_000) { app.library.noMedia.isEmpty() && app.library.bin.size == 2 }
+        rule.waitForIdle()
+        rule.onNodeWithText("Undo").performClick()
+        waitFor(5_000) { app.library.noMedia.size == 1 }
+        assertEquals(emptyList<String>(), media.asked)
     }
 
     @Test

@@ -13,7 +13,10 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.runtime.Immutable
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // Points in pixels of the original photo, as x, y, x, y
 @Immutable
@@ -36,6 +39,8 @@ data class Edit(
     // First mirrored, then turned by quarters to the right, then cropped, then made smaller
     val isMirrored: Boolean = false,
     val turns: Int = 0,
+    // Straightened by some degrees to the right, after the quarters and before the crop. The photo gets larger then, so no corner is empty.
+    val angle: Float = 0f,
     val crop: Crop = Crop(),
     val scale: Float = 1f,
     // In PhotoFilters
@@ -50,10 +55,20 @@ data class Edit(
     fun turned() = copy(turns = (turns + 1) % 4, crop = Crop(1 - crop.bottom, crop.left, 1 - crop.top, crop.right))
 
     // What is seen gets mirrored, also when it was turned before
-    fun mirrored() = copy(isMirrored = !isMirrored, turns = (4 - turns) % 4, crop = crop.copy(left = 1 - crop.right, right = 1 - crop.left))
+    fun mirrored() = copy(isMirrored = !isMirrored, turns = (4 - turns) % 4, angle = -angle, crop = crop.copy(left = 1 - crop.right, right = 1 - crop.left))
 }
 
 const val TEXT_SIZE = 100f
+
+// To each side. Enough for a photo that was held badly, and still exact by finger.
+const val MOST_ANGLE = 15f
+
+// How much larger a straightened photo gets
+fun Edit.zoom(width: Int, height: Int): Float {
+    if (angle == 0f) return 1f
+    val radians = Math.toRadians(abs(angle).toDouble())
+    return (cos(radians) + maxOf(width, height).toDouble() / minOf(width, height) * sin(radians)).toFloat()
+}
 
 // The size of the whole photo after turning
 fun Edit.turnedSize(width: Int, height: Int): Pair<Int, Int> = if (turns % 2 == 0) width to height else height to width
@@ -61,6 +76,8 @@ fun Edit.turnedSize(width: Int, height: Int): Pair<Int, Int> = if (turns % 2 == 
 // Of the finished photo
 fun Edit.finalSize(width: Int, height: Int): Pair<Int, Int> {
     val (w, h) = turnedSize(width, height)
+    // Pixels are not made up: what was enlarged is that much smaller in the end
+    val scale = this.scale / zoom(width, height)
     return ((crop.right - crop.left) * w * scale).roundToInt().coerceAtLeast(1) to ((crop.bottom - crop.top) * h * scale).roundToInt().coerceAtLeast(1)
 }
 
@@ -76,6 +93,12 @@ fun Edit.turnMatrix(width: Int, height: Int): Matrix {
         1 -> matrix.postTranslate(height.toFloat(), 0f)
         2 -> matrix.postTranslate(width.toFloat(), height.toFloat())
         3 -> matrix.postTranslate(0f, width.toFloat())
+    }
+    if (angle != 0f) {
+        val (w, h) = turnedSize(width, height)
+        val zoom = zoom(width, height)
+        matrix.postRotate(angle, w / 2f, h / 2f)
+        matrix.postScale(zoom, zoom, w / 2f, h / 2f)
     }
     return matrix
 }

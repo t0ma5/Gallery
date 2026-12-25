@@ -146,6 +146,44 @@ class Changes(private val context: Context, private val library: Library, privat
         isMoved
     }
 
+    // parent: the path of the folder it goes into, empty for the top of the storage.
+    suspend fun moveFolder(folder: Folder, parent: String, name: String): FolderResult {
+        val old = folder.path
+        val new = "$parent$name/"
+        val isSame = new.equals(old, ignoreCase = true)
+        if (new == old) return FolderResult.DONE
+        if (!isSame && new.startsWith(old, ignoreCase = true)) return FolderResult.FAILED
+        val all = library.allPhotos
+        val root = if (seesAll) directoryOf(context, folder.volume) else null
+        val isTaken = !isSame && (
+            all.any { it.volume == folder.volume && it.path.startsWith(new, ignoreCase = true) } ||
+                root != null && withContext(Dispatchers.IO) { File(root, new).exists() }
+            )
+        if (isTaken) return FolderResult.EXISTS
+        fun isInside(photo: Photo) = photo.volume == folder.volume && photo.path.startsWith(old)
+        val inside = all.filter(::isInside)
+        if (root != null && withContext(Dispatchers.IO) { renameDirectory(File(root, old), File(root, new)) }) {
+            // What is in the bin went along too
+            for (photo in inside + library.bin.filter(::isInside)) tags.moved(photo, path = new + photo.path.removePrefix(old))
+            library.refresh()
+            return FolderResult.DONE
+        }
+        // Android can't tell two names apart that differ only in capitals when it moves one photo after the other
+        if (isSame) return FolderResult.FAILED
+        val count = edit(inside) { photo ->
+            val path = new + photo.path.removePrefix(old)
+            val isMoved = resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null) > 0
+            if (isMoved) tags.moved(photo, path = path)
+            isMoved
+        }
+        return when (count) {
+            null -> FolderResult.REFUSED
+            0 -> FolderResult.FAILED
+            inside.size -> FolderResult.DONE
+            else -> FolderResult.PARTLY
+        }
+    }
+
     suspend fun copy(photos: List<Photo>, place: Place): Int {
         val count = withContext(Dispatchers.IO) { photos.count { attempt { copyOne(it, place) != null } } }
         library.refresh()

@@ -15,7 +15,6 @@ media3 = "1.11.2"
 exif = "1.4.2"
 print = "1.1.0"
 jxl = "2.6.1"
-ppocr = "v1.3.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 
@@ -37,7 +36,6 @@ androidx-media3-transformer = { module = "androidx.media3:media3-transformer", v
 androidx-print = { module = "androidx.print:print", version.ref = "print" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exif" }
 jxl-coder = { module = "io.github.awxkee:jxl-coder", version.ref = "jxl" }
-ppocr = { module = "com.github.equationl.paddleocr4android:ncnnandroidppocr", version.ref = "ppocr" }
 androidx-test-espresso = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

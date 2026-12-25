@@ -154,6 +154,21 @@ class ScreensTest : ScreenTest() {
     }
 
     @Test
+    fun `only the favorites of a folder`() {
+        waitForPhotos()
+        rule.onNodeWithText("FOLDERS").performClick()
+        rule.onNodeWithText("Camera").performClick()
+        menu("Only favorites")
+        rule.onNodeWithContentDescription("Photo, IMG_2.jpg").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Screenshots").performClick()
+        rule.onNodeWithContentDescription("Photo, Screenshot_0.png").assertIsDisplayed()
+        menu("Only favorites")
+        rule.onNodeWithText("NO FAVORITES HERE").assertIsDisplayed()
+    }
+
+    @Test
     fun `access to all files is asked for once`() {
         waitForPhotos()
         rule.runOnUiThread { app.settings.askedAll = false }

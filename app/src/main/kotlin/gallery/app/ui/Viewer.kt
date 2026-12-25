@@ -179,7 +179,6 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                             Choice(R.string.trim) { actions.open = Open.Trim(photo) }.takeIf { isOurs && photo.isVideo },
                             Choice(R.string.save_frame) { actions.saveFrame(photo, videoPlace[0]) }.takeIf { isOurs && photo.isVideo },
                             Choice(R.string.save_motion) { motion?.let { actions.saveClip(photo, it.second) } }.takeIf { isOurs && motion?.first == photo.id },
-                            Choice(R.string.text_in_photo) { actions.ask = Ask.FoundText(photo) }.takeIf { !photo.isVideo },
                             Choice(R.string.slideshow) {
                                 showBars = false
                                 isPlaying = true

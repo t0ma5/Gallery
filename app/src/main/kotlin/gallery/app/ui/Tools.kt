@@ -1,4 +1,4 @@
-// Screens and boxes of the extra tools: duplicates, trimming, collage, tags, text in photos
+// Screens and boxes of the extra tools: duplicates, trimming, collage, tags
 package gallery.app.ui
 
 import android.graphics.Bitmap
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -331,24 +330,6 @@ fun TagsBox(tags: Tags, photos: List<Photo>, onClose: () -> Unit) {
                     Text("+ $tag", Modifier.clickable { tags.add(photos, listOf(tag)) }.padding(8.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-        }
-    }
-}
-
-// text: null while it is still being read
-@Composable
-fun FoundTextBox(text: String?, onCopy: (String) -> Unit, onClose: () -> Unit) {
-    ActionBox(
-        stringResource(R.string.text_in_photo), null, onClose,
-        listOfNotNull(
-            Action(stringResource(R.string.close), onClick = onClose),
-            Action(stringResource(R.string.copy), strong = true) { onCopy(text.orEmpty()) }.takeIf { !text.isNullOrEmpty() },
-        ),
-    ) {
-        when {
-            text == null -> Text(stringResource(R.string.reading_text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            text.isEmpty() -> Text(stringResource(R.string.no_text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            else -> SelectionContainer { Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

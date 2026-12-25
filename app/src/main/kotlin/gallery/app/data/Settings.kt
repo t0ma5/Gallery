@@ -40,6 +40,15 @@ class Settings(context: Context) {
     var hidden by Saved<Set<String>>(store, "hidden", emptySet())
     var pinned by Saved<Set<String>>(store, "pinned", emptySet())
 
+    // Folders with a .nomedia file are shown
+    var noMedia by Saved(store, "noMedia", false)
+
+    // Where photos were moved or copied to, the last one first, as volume:path in lines
+    var lastPlaces by Saved(store, "lastPlaces", "")
+
+    // The path new folders are made in
+    var newFolderIn by Saved(store, "newFolderIn", "Pictures/")
+
     // The chosen pictures of folders, see coversOf
     var covers by Saved<Set<String>>(store, "covers", emptySet())
 }

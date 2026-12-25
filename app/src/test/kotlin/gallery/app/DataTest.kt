@@ -3,12 +3,17 @@ package gallery.app
 import gallery.app.data.Clip
 import gallery.app.data.MotionPhoto
 import gallery.app.data.Sort
+import gallery.app.data.canChangeFolder
 import gallery.app.data.canHold
+import gallery.app.data.coversWithFolderMoved
 import gallery.app.data.isHidden
 import gallery.app.data.matches
+import gallery.app.data.parentsFor
+import gallery.app.data.renameDirectory
 import gallery.app.data.searchText
 import gallery.app.data.sizeName
 import gallery.app.data.sorted
+import gallery.app.data.withFolderMoved
 import gallery.app.ui.fileName
 import java.io.File
 import java.io.RandomAccessFile
@@ -95,6 +100,38 @@ class DataTest {
         assertFalse(isHidden(photo, setOf("external_primary:Pictures/Sec/")))
         assertFalse(isHidden(photo, setOf("1234-5678:Pictures/Secret/")))
         assertFalse(isHidden(photo, emptySet()))
+    }
+
+    @Test
+    fun `whole folders`() {
+        assertTrue(canChangeFolder("Pictures/Trip/", false))
+        assertFalse(canChangeFolder("Download/Trip/", false))
+        assertTrue(canChangeFolder("Download/Trip/", true))
+        for (path in listOf("/", "", "Pictures/", "dcim/", "Android/media/com.whatsapp/WhatsApp/")) assertFalse(path, canChangeFolder(path, true))
+        val paths = listOf("DCIM/Camera/", "Pictures/2024/Lake/", "Android/media/com.whatsapp/", "Download/")
+        assertEquals(listOf("DCIM/", "DCIM/Camera/", "Pictures/", "Pictures/2024/", "Pictures/2024/Lake/"), parentsFor(paths, false, seesAll = false))
+        assertEquals(
+            listOf("", "DCIM/", "DCIM/Camera/", "Documents/", "Download/", "Movies/", "Pictures/", "Pictures/2024/", "Pictures/2024/Lake/"),
+            parentsFor(paths, false, seesAll = true),
+        )
+        val keys = setOf("a:Pictures/Trip/", "a:Pictures/Trip/Lake/", "a:Pictures/Trips/", "b:Pictures/Trip/")
+        assertEquals(setOf("a:DCIM/T/", "a:DCIM/T/Lake/", "a:Pictures/Trips/", "b:Pictures/Trip/"), withFolderMoved(keys, "a:Pictures/Trip/", "a:DCIM/T/"))
+        assertEquals(setOf("5 a:New/", "6 a:Else/"), coversWithFolderMoved(setOf("5 a:Old/", "6 a:Else/"), "a:Old/", "a:New/"))
+    }
+
+    @Test
+    fun `a directory is renamed with everything in it`() {
+        val root = folder.newFolder()
+        File(root, "Pictures/Trip/Lake").mkdirs()
+        File(root, "Pictures/Trip/Lake/a.txt").writeText("a")
+        assertTrue(renameDirectory(File(root, "Pictures/Trip"), File(root, "Pictures/New/Trip 2")))
+        assertEquals("a", File(root, "Pictures/New/Trip 2/Lake/a.txt").readText())
+        assertTrue(renameDirectory(File(root, "Pictures/New"), File(root, "Pictures/NEW")))
+        assertEquals(listOf("NEW"), File(root, "Pictures").list()!!.toList())
+        // Never into one that is there already
+        File(root, "Pictures/Other").mkdirs()
+        assertFalse(renameDirectory(File(root, "Pictures/NEW"), File(root, "Pictures/Other")))
+        assertFalse(renameDirectory(File(root, "Pictures/None"), File(root, "Pictures/Some")))
     }
 
     @Test

@@ -32,12 +32,17 @@ import kotlinx.coroutines.withContext
 enum class Access { NONE, SOME, ALL }
 
 // Android's media index. It is read as a whole, which takes well under a second even for 20,000 photos, and again when it changes.
-class Library(private val context: Context, private val scope: CoroutineScope) {
+class Library(private val context: Context, private val scope: CoroutineScope, private val settings: Settings) {
     // Null until it was read for the first time. Newest first.
     var photos by mutableStateOf<List<Photo>?>(null)
         private set
     var bin by mutableStateOf<List<Photo>>(emptyList())
         private set
+
+    // From folders with a .nomedia file, when they are to be shown. They are kept apart, so only the folders have them.
+    var noMedia by mutableStateOf<List<Photo>>(emptyList())
+        private set
+    val allPhotos get() = photos.orEmpty() + noMedia
     var access by mutableStateOf(readAccess())
         private set
 
@@ -66,6 +71,7 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
         if (access == Access.NONE) {
             photos = null
             bin = emptyList()
+            noMedia = emptyList()
             return
         }
         if (!isStarted) {
@@ -89,7 +95,12 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
     }
 
     private suspend fun read() {
-        val (kept, trashed) = withContext(Dispatchers.IO) { queryAll(context.contentResolver) } ?: return
+        // Only with access to all files Android tells of them
+        val withNoMedia = settings.noMedia && seesAll
+        val (kept, trashed, unlisted) = withContext(Dispatchers.IO) { queryAll(context.contentResolver, withNoMedia) } ?: return
+        if (unlisted != noMedia) {
+            noMedia = unlisted
+        }
         if (kept != photos) {
             photos = kept
         }
@@ -99,11 +110,12 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
     }
 
     // For the widget, which has no screen that waits for them
-    suspend fun load(): List<Photo> = withContext(Dispatchers.IO) { queryAll(context.contentResolver) }?.first.orEmpty()
+    suspend fun load(): List<Photo> = withContext(Dispatchers.IO) { queryAll(context.contentResolver, false) }?.kept.orEmpty()
 
     // Shown at once, before Android has reported the change
     fun replace(change: (Photo) -> Photo?) {
         photos = photos?.mapNotNull(change)
+        noMedia = noMedia.mapNotNull(change)
     }
 }
 
@@ -129,22 +141,38 @@ private val Columns = arrayOf(
 fun uriOf(id: Long, isVideo: Boolean): Uri =
     ContentUris.withAppendedId(if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
 
-// The photos and what is in the bin; null when the index can't be read right now, for example while an SD card is taken out
-private fun queryAll(resolver: ContentResolver): Pair<List<Photo>, List<Photo>>? {
+private data class Found(val kept: List<Photo>, val trashed: List<Photo>, val noMedia: List<Photo>)
+
+private const val MEDIA = "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})"
+
+// Android lists what is in folders with a .nomedia file too, only not as photos
+private const val NO_MEDIA =
+    "${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_NONE} AND (${FileColumns.MIME_TYPE} LIKE 'image/%' OR ${FileColumns.MIME_TYPE} LIKE 'video/%')"
+
+// null when the index can't be read right now, for example while an SD card is taken out
+private fun queryAll(resolver: ContentResolver, withNoMedia: Boolean): Found? {
     val query = Bundle().apply {
-        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})")
+        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, if (withNoMedia) "$MEDIA OR $NO_MEDIA" else MEDIA)
         putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
     }
     return try {
         resolver.query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), Columns, query, null)?.use { cursor ->
             val kept = ArrayList<Photo>(cursor.count)
             val trashed = ArrayList<Photo>()
+            val noMedia = ArrayList<Photo>()
             while (cursor.moveToNext()) {
                 val photo = readPhoto(cursor)
-                (if (cursor.getInt(Columns.lastIndex) == 1) trashed else kept) += photo
+                // Folders with a dot are where apps keep their leftovers, for example small pictures
+                if (photo.isNoMedia && (!withNoMedia || photo.path.startsWith('.') || "/." in photo.path || photo.name.startsWith('.'))) continue
+                val list = when {
+                    cursor.getInt(Columns.lastIndex) == 1 -> trashed
+                    photo.isNoMedia -> noMedia
+                    else -> kept
+                }
+                list += photo
             }
             val newestFirst = compareByDescending<Photo> { it.taken }.thenByDescending { it.id }
-            kept.sortedWith(newestFirst) to trashed.sortedWith(newestFirst)
+            Found(kept.sortedWith(newestFirst), trashed.sortedWith(newestFirst), noMedia.sortedWith(newestFirst))
         }
     } catch (e: RuntimeException) {
         // SecurityException, or the provider was restarted in the middle of it
@@ -156,12 +184,15 @@ private fun queryAll(resolver: ContentResolver): Pair<List<Photo>, List<Photo>>?
 // The columns are read by their place in Columns: looking up names 16 times per photo would be slow
 private fun readPhoto(cursor: Cursor): Photo {
     val id = cursor.getLong(0)
-    val isVideo = cursor.getInt(1) == FileColumns.MEDIA_TYPE_VIDEO
+    val type = cursor.getInt(1)
+    val isNoMedia = type == FileColumns.MEDIA_TYPE_NONE
+    val isVideo = type == FileColumns.MEDIA_TYPE_VIDEO || isNoMedia && cursor.getString(7).orEmpty().startsWith("video/")
     val modified = cursor.getLong(9)
     val path = cursor.getString(5).orEmpty()
     return Photo(
         id = id,
-        uri = uriOf(id, isVideo),
+        // Android knows them only as files
+        uri = if (isNoMedia) MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL, id) else uriOf(id, isVideo),
         name = cursor.getString(2).orEmpty(),
         folderId = cursor.getLong(3),
         // A file at the very top has no folder
@@ -176,5 +207,6 @@ private fun readPhoto(cursor: Cursor): Photo {
         height = cursor.getInt(12),
         duration = cursor.getLong(13),
         isFavorite = cursor.getInt(14) == 1,
+        isNoMedia = isNoMedia,
     )
 }

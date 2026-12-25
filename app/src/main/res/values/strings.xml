@@ -91,6 +91,21 @@
     <string name="not_now">Not now</string>
 
     <string name="folder_tiles">Folders as tiles</string>
+    <string name="no_media_folders">Folders with .nomedia</string>
+    <string name="only_favorites">Only favorites</string>
+    <string name="no_favorites">No favorites here</string>
+    <string name="rename_folder">Rename folder</string>
+    <string name="move_folder">Move folder</string>
+    <string name="folder_renamed">The folder is now called %s</string>
+    <string name="folder_moved">%1$s is now in %2$s</string>
+    <string name="folder_partly">Some photos could not be moved and are still in the old folder</string>
+    <string name="folder_exists">There is already a folder with this name</string>
+    <string name="folder_not_changed">The folder was not changed</string>
+    <string name="inside">Inside this folder, tap to change</string>
+    <string name="inside_which">Inside which folder?</string>
+    <string name="storage_top">Top of the storage</string>
+    <string name="last_used">Last used</string>
+    <string name="other_folders">Other folders</string>
     <string name="folder_info">Shown on folders</string>
     <string name="file_count">Number of files</string>
     <string name="folder_size">Size of the folder</string>
@@ -144,6 +159,7 @@
     <string name="emoji">Emoji</string>
     <string name="free">Free</string>
     <string name="original">Original</string>
+    <string name="straighten">Straighten</string>
     <string name="mirror">Mirror</string>
     <string name="resize">Resize</string>
     <string name="width">Width</string>
@@ -187,10 +203,6 @@
     <string name="new_length">New length %s</string>
     <string name="save_frame">Save this picture</string>
     <string name="frame_saved">Saved as a photo</string>
-    <string name="text_in_photo">Text in the photo</string>
-    <string name="reading_text">Reading</string>
-    <string name="no_text">No text found</string>
-    <string name="cant_read_text">The text can\'t be read</string>
     <string name="share_clean">Share without details</string>
     <string name="cant_clean">The details of these can\'t be removed, so nothing is shared</string>
     <string name="some_not_clean">Videos and GIFs are left out, their details can\'t be removed</string>

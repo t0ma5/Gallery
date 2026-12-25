@@ -35,7 +35,7 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
-        library = Library(this, scope)
+        library = Library(this, scope, settings)
         tags = Tags(this)
         changes = Changes(this, library, tags)
         lock = AppLock(this, settings)
