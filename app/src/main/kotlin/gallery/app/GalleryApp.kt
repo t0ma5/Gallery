@@ -14,9 +14,11 @@ import gallery.app.data.ThumbFetcher
 import gallery.app.data.ThumbKeyer
 import gallery.app.data.WholePictureFetcher
 import gallery.app.data.WholePictureKeyer
+import gallery.app.data.removeOldCopies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class GalleryApp : Application(), SingletonImageLoader.Factory {
     // Work that goes on when a screen is left or the phone is rotated
@@ -40,6 +42,7 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         changes = Changes(this, library, tags)
         lock = AppLock(this, settings)
         registerActivityLifecycleCallbacks(lock)
+        scope.launch(Dispatchers.IO) { removeOldCopies(this@GalleryApp) }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)

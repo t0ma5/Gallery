@@ -1,4 +1,4 @@
-// Takes out what a photo tells besides its picture: place, camera, date, edited versions
+// Takes out what a photo or video tells besides its picture: place, camera, date, edited versions
 package gallery.app.data
 
 import android.content.Context
@@ -22,7 +22,9 @@ private val GpsTags = listOf(
 private val XmpGpsAttribute = Regex("""\s*exif:GPS[A-Za-z0-9]+="[^"]*"""")
 private val XmpGpsElement = Regex("""<exif:GPS[^>]*>.*?</exif:GPS[^>]*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
-fun withoutGps(xmp: String) = XmpGpsElement.replace(XmpGpsAttribute.replace(xmp, ""), "")
+// instead: what comes in the place of each part, nothing if not told
+fun withoutGps(xmp: String, instead: (String) -> String = { "" }) =
+    XmpGpsElement.replace(XmpGpsAttribute.replace(xmp) { instead(it.value) }) { instead(it.value) }
 
 // The rest of the file stays as it is
 fun removeLocation(exif: ExifInterface) {
@@ -47,16 +49,40 @@ fun strippedJpeg(bytes: ByteArray, target: File): File? {
     return target
 }
 
-// A copy for sharing. Null for videos and GIFs, which this can't clean: better not shared than shared with the place in it.
+// Copies of videos are large. A day later the other app surely has them.
+fun removeOldCopies(context: Context) {
+    val yesterday = System.currentTimeMillis() - 24 * 60 * 60 * 1000
+    File(context.cacheDir, "share").listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.deleteRecursively() }
+}
+
+private fun cleanVideoCopy(context: Context, video: Photo, folder: File): File {
+    folder.mkdirs()
+    if (folder.usableSpace < video.size + 100_000_000) throw IOException("No room for a copy")
+    val file = File(folder, video.name.ifEmpty { "video" })
+    var isDone = false
+    try {
+        (context.contentResolver.openInputStream(video.uri) ?: throw IOException("Can't open ${video.uri}")).use { input -> file.outputStream().use { input.copyTo(it, 1 shl 20) } }
+        cleanVideo(file, everything = true)
+        isDone = true
+    } finally {
+        if (!isDone) file.delete()
+    }
+    return file
+}
+
+// A copy for sharing. Null for GIFs and other videos than MP4, MOV and 3GP, which this can't clean:
+// better not shared than shared with the place in it.
 fun cleanCopy(context: Context, photo: Photo, folder: File): File? {
-    if (photo.isVideo || photo.mime == "image/gif") {
+    if (photo.isVideo && !photo.canCleanVideo() || photo.mime == "image/gif") {
         return null
     }
     // The name may tell the date too, but people look for their photos by it
     val base = photo.name.substringBeforeLast('.').ifEmpty { "photo" }
     folder.mkdirs()
     return try {
-        if (photo.mime == "image/jpeg") {
+        if (photo.isVideo) {
+            cleanVideoCopy(context, photo, folder)
+        } else if (photo.mime == "image/jpeg") {
             strippedJpeg(context.readBytes(photo.uri), File(folder, "$base.jpg"))
         } else {
             // Drawn anew, so nothing else can be in it

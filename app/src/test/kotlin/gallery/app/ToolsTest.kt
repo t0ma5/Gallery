@@ -17,6 +17,7 @@ import gallery.app.data.MotionPhoto
 import gallery.app.data.cleanCopy
 import gallery.app.data.collage
 import gallery.app.data.findDuplicates
+import gallery.app.data.removeLocation
 import gallery.app.data.tagsIn
 import gallery.app.data.withoutGps
 import java.io.File
@@ -91,8 +92,46 @@ class ToolsTest : ScreenTest() {
         assertEquals(6, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
         assertFalse("Secret" in String(clean.readBytes(), Charsets.ISO_8859_1))
         assertNotNull(cleanCopy(app, app.library.photos!!.first { it.mime == "image/png" }, folder))
-        assertNull(cleanCopy(app, app.library.photos!!.first { it.isVideo }, folder))
+        // The stand-in has a photo in it, which is no video
+        val video = app.library.photos!!.first { it.isVideo }
+        assertNull(cleanCopy(app, video, folder))
+        media.file(video.id).writeBytes(Videos.make())
+        val cleanVideo = cleanCopy(app, video, folder)!!
+        assertEquals("VID_1.mp4", cleanVideo.name)
+        assertFalse("60.1" in String(cleanVideo.readBytes(), Charsets.ISO_8859_1))
+        assertTrue("60.1" in String(media.file(video.id).readBytes(), Charsets.ISO_8859_1))
         assertEquals("<a  b=\"1\"/>", withoutGps("<a exif:GPSLatitude=\"60,1N\"  b=\"1\"/><exif:GPSLongitude>24</exif:GPSLongitude>"))
+    }
+
+    @Test
+    fun `videos and the video of motion photos lose their place`() {
+        waitForPhotos()
+        fun textOf(id: Long) = String(media.file(id).readBytes(), Charsets.ISO_8859_1)
+        val video = app.library.photos!!.first { it.isVideo }
+        media.file(video.id).writeBytes(Videos.make())
+        longPress("Video, VID_1.mp4, 1:15")
+        menu("Remove details")
+        rule.onNodeWithText("Only the location").performClick()
+        waitFor(5_000) { rule.onAllNodesWithText("Removed from 1 file").fetchSemanticsNodes().isNotEmpty() }
+        assertFalse("60.1" in textOf(video.id))
+        assertTrue("Secret camera" in textOf(video.id))
+
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        val clip = Videos.make()
+        ExifInterface(media.file(photo.id)).apply {
+            setAttribute(ExifInterface.TAG_XMP, "<x:xmpmeta GCamera:MotionPhoto=\"1\" GCamera:MicroVideoOffset=\"${clip.size}\"/>")
+            setLatLong(60.0, 24.0)
+            saveAttributes()
+        }
+        media.file(photo.id).appendBytes(clip)
+        assertTrue("60.1699" in textOf(photo.id))
+        var isDone: Boolean? = null
+        inApp { isDone = app.changes.changeExif(photo.uri, alsoClip = true, ::removeLocation) }
+        waitFor(5_000) { isDone != null }
+        assertEquals(true, isDone)
+        assertNull(ExifInterface(media.file(photo.id)).latLong)
+        assertFalse("60.1699" in textOf(photo.id))
+        assertTrue(Videos.PICTURE in textOf(photo.id))
     }
 
     @Test

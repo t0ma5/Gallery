@@ -38,8 +38,8 @@ The real app with drawn photos. The tests make these pictures.
 - **Formats**: JPEG, PNG, WebP, GIF, HEIC, AVIF (from Android 12), JPEG XL, Ultra HDR, motion photos, 360° photos, videos.
 - **Change**: move and copy, rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too.
 - **Folders**: rename and move whole folders, new folders inside others, the last used ones first, only the favorites of a folder, folders with a `.nomedia` file.
-- **Edit**: crop, straighten, turn, mirror, resize, colors, filters, drawing, text and emoji, with undo without limit.
-- **Private**: app lock, hidden folders, sharing without location and camera, removing them from photos.
+- **Edit**: crop, straighten, turn, mirror, resize, colors, filters, drawing with zoom, text and emoji, with undo without limit.
+- **Private**: app lock, hidden folders, sharing without location and camera, removing them from photos and videos.
 - **More**: duplicates, collages, cutting videos, saving a picture of a video, smaller JPEGs, slideshow, print, widget, shortcuts.
 
 Access to all files is optional. With it photos go to any folder and Android doesn't ask before each change. Without it they

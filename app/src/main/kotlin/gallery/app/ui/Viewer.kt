@@ -63,7 +63,8 @@ import gallery.app.data.Extras
 import gallery.app.data.MotionPhoto
 import gallery.app.data.Photo
 import gallery.app.data.Settings
-import gallery.app.data.canTurn
+import gallery.app.data.canCleanVideo
+import gallery.app.data.canLoseLocation
 import gallery.app.data.picture
 import gallery.app.data.thumb
 import java.io.File
@@ -188,8 +189,8 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                             Choice(R.string.rename) { actions.ask = Ask.Rename(photo) }.takeIf { isOurs },
                             Choice(R.string.use_as_cover) { actions.useAsCover(photo) }.takeIf { isOurs },
                             Choice(R.string.tags) { actions.ask = Ask.Tag(listOf(photo)) }.takeIf { isOurs },
-                            Choice(R.string.share_clean, divider = true) { actions.shareClean(listOf(photo)) }.takeIf { !photo.isVideo },
-                            Choice(R.string.remove_details) { actions.ask = Ask.Clean(listOf(photo)) }.takeIf { isOurs && photo.canTurn() },
+                            Choice(R.string.share_clean, divider = true) { actions.shareClean(listOf(photo)) }.takeIf { !photo.isVideo || photo.canCleanVideo() },
+                            Choice(R.string.remove_details) { actions.ask = Ask.Clean(listOf(photo)) }.takeIf { isOurs && photo.canLoseLocation() },
                             Choice(R.string.make_smaller) { actions.ask = Ask.Smaller(listOf(photo)) }.takeIf { isOurs && photo.mime == "image/jpeg" },
                             Choice(R.string.use_as, divider = true) { actions.useAs(photo) }.takeIf { !photo.isVideo },
                             Choice(R.string.print) { actions.print(photo) }.takeIf { !photo.isVideo },

@@ -167,6 +167,8 @@
     <string name="contrast">Contrast</string>
     <string name="saturation">Saturation</string>
     <string name="warmth">Warmth</string>
+    <string name="zoom_hint">Zoom with two fingers</string>
+    <string name="whole_photo">%1$s · Show the whole photo</string>
     <string name="thickness">Thickness</string>
     <string name="white">White</string>
     <string name="black">Black</string>
@@ -204,13 +206,14 @@
     <string name="save_frame">Save this picture</string>
     <string name="frame_saved">Saved as a photo</string>
     <string name="share_clean">Share without details</string>
+    <string name="preparing">Making a copy without details…</string>
     <string name="cant_clean">The details of these can\'t be removed, so nothing is shared</string>
-    <string name="some_not_clean">Videos and GIFs are left out, their details can\'t be removed</string>
+    <string name="some_not_clean">Some are left out, as their details can\'t be removed</string>
     <string name="remove_details">Remove details</string>
-    <string name="clean_text">This changes the photos themselves. It can\'t be undone.</string>
+    <string name="clean_text">This changes the files themselves. It can\'t be undone.</string>
     <string name="only_location">Only the location</string>
     <string name="everything">Everything, also date, camera and the video of motion photos</string>
-    <string name="not_all_cleaned">Not all were changed. This works for JPEG, PNG and WebP; everything can only be removed from JPEG.</string>
+    <string name="not_all_cleaned">Not all were changed. This works for JPEG, PNG, WebP, MP4, MOV and 3GP; everything can only be removed from JPEG and videos.</string>
     <string name="make_smaller">Make smaller</string>
     <string name="smaller_text">This changes the JPEG photos themselves. It can\'t be undone.</string>
     <string name="same_quality">Same quality</string>
@@ -226,8 +229,8 @@
         <item quantity="other">%1$,d copies to delete, %2$s</item>
     </plurals>
     <plurals name="cleaned">
-        <item quantity="one">Removed from %,d photo</item>
-        <item quantity="other">Removed from %,d photos</item>
+        <item quantity="one">Removed from %,d file</item>
+        <item quantity="other">Removed from %,d files</item>
     </plurals>
 
     <string name="taken">Taken</string>

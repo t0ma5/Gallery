@@ -16,9 +16,13 @@ import android.provider.MediaStore.MediaColumns
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +49,10 @@ private val PrivateFolders = listOf("Android/data/", "Android/obb/")
 
 // Turning only needs a note in the file, no pixel changes. Other formats have no place for it that apps can write.
 fun Photo.canTurn() = mime == "image/jpeg" || mime == "image/png" || mime == "image/webp"
+
+fun Photo.canLoseLocation() = canTurn() || canCleanVideo()
+
+fun Photo.canLoseEverything() = mime == "image/jpeg" || canCleanVideo()
 
 class Changes(private val context: Context, private val library: Library, private val tags: Tags) {
     private val resolver = context.contentResolver
@@ -206,14 +214,15 @@ class Changes(private val context: Context, private val library: Library, privat
     fun refresh() = library.refresh()
 
     // The pixels stay as they are. The photo is only replaced once its new version is complete.
-    fun changeExif(uri: Uri, change: (ExifInterface) -> Unit): Boolean {
+    // alsoClip: false comes back when the video of a motion photo could not be cleaned as well
+    fun changeExif(uri: Uri, alsoClip: Boolean = false, change: (ExifInterface) -> Unit): Boolean {
         if (!seesLocation) {
             // What Android leaves out while reading must not get lost by writing it back
             return resolver.openFileDescriptor(uri, "rw")?.use { file ->
                 val exif = ExifInterface(file.fileDescriptor)
                 change(exif)
                 exif.saveAttributes()
-                true
+                !alsoClip || cleanClip(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel)
             } ?: false
         }
         val folder = File(context.cacheDir, "exif").apply { mkdirs() }
@@ -225,13 +234,25 @@ class Changes(private val context: Context, private val library: Library, privat
                 change(this)
                 saveAttributes()
             }
+            val isClean = !alsoClip || RandomAccessFile(work, "rw").use { cleanClip(it.channel, it.channel) }
             replaceContent(context, this, uri, work, backup)
-            return true
+            return isClean
         } finally {
             work.delete()
             backup.delete()
         }
     }
+
+    private fun cleanClip(input: FileChannel, output: FileChannel): Boolean = attempt {
+        MotionPhoto.find(input)?.let { cleanVideo(input, output, everything = false, it.start, it.start + it.length) }
+        true
+    }
+
+    // In the file itself: only what tells something is written over, which goes fast even for a long video
+    fun cleanVideo(uri: Uri, everything: Boolean): Boolean = resolver.openFileDescriptor(uri, "rw")?.use { file ->
+        cleanVideo(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel, everything)
+        true
+    } ?: false
 
     fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? = create(name, photo.mime, place, photo.taken) { output ->
         val copied = openOriginal(photo.uri).use { it.copyTo(output) }

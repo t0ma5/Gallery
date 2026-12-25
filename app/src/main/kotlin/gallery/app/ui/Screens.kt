@@ -69,7 +69,7 @@ import gallery.app.data.Library
 import gallery.app.data.Photo
 import gallery.app.data.Sort
 import gallery.app.data.canChangeFolder
-import gallery.app.data.canTurn
+import gallery.app.data.canLoseLocation
 import gallery.app.data.cellsOf
 import gallery.app.data.coversOf
 import gallery.app.data.folderKey
@@ -425,7 +425,7 @@ private fun ChosenRow(
                     Choice(R.string.tags) { actions.ask = Ask.Tag(chosen) },
                     Choice(R.string.collage) { actions.ask = Ask.Collage(chosen) }.takeIf { chosen.size in 2..4 && chosen.none { it.isVideo } },
                     Choice(R.string.share_clean, divider = true) { actions.shareClean(chosen) },
-                    Choice(R.string.remove_details) { actions.ask = Ask.Clean(chosen) }.takeIf { chosen.any { it.canTurn() } },
+                    Choice(R.string.remove_details) { actions.ask = Ask.Clean(chosen) }.takeIf { chosen.any { it.canLoseLocation() } },
                     Choice(R.string.make_smaller) { actions.ask = Ask.Smaller(chosen) }.takeIf { chosen.any { it.mime == "image/jpeg" } },
                     Choice(R.string.details) { actions.ask = Ask.Details(chosen[0]) }.takeIf { chosen.size == 1 },
                 )

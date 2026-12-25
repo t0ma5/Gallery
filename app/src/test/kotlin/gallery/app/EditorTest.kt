@@ -1,9 +1,13 @@
 package gallery.app
 
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.RectF
 import android.provider.MediaStore.MediaColumns
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.exifinterface.media.ExifInterface
 import gallery.app.data.Crop
@@ -21,7 +26,9 @@ import gallery.app.data.Painter
 import gallery.app.data.SaveResult
 import gallery.app.data.Tone
 import gallery.app.data.saveEdit
+import gallery.app.ui.Look
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorTest : ScreenTest() {
@@ -64,6 +71,48 @@ class EditorTest : ScreenTest() {
         assertEquals("IMG_5_edited.jpg", copy[MediaColumns.DISPLAY_NAME])
         val image = BitmapFactory.decodeFile(media.file(copy[MediaColumns._ID] as Long).path)
         assertEquals(900 to 900, image.width to image.height)
+    }
+
+    @Test
+    fun `two fingers zoom while drawing`() {
+        waitForPhotos()
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
+        rule.onNodeWithContentDescription("Edit").performClick()
+        waitFor(5_000) { rule.onAllNodesWithText("1200 × 900").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Draw").performClick()
+        rule.onNodeWithText("ZOOM WITH TWO FINGERS").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Red").performClick()
+        val canvas = rule.onAllNodesWithContentDescription("Photo, IMG_5.jpg").onLast()
+        canvas.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(160f, 0f), center + Offset(40f, 0f), center + Offset(160f, 0f)) }
+        rule.onNodeWithText("SHOW THE WHOLE PHOTO", substring = true).assertIsDisplayed()
+        // The fingers drew nothing
+        rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        canvas.performTouchInput { swipe(center - Offset(100f, 0f), center + Offset(100f, 0f)) }
+        picture("editor-zoom")
+        rule.onNodeWithText("SHOW THE WHOLE PHOTO", substring = true).performClick()
+        rule.onNodeWithText("ZOOM WITH TWO FINGERS").assertIsDisplayed()
+        picture("editor-zoomed-out")
+        rule.onNodeWithContentDescription("Save").performClick()
+        rule.onNodeWithText("Save a copy").performClick()
+        waitFor(20_000) { app.library.photos?.size == 22 }
+        val image = BitmapFactory.decodeFile(media.file(media.rows.last()[MediaColumns._ID] as Long).path)
+        fun isRed(x: Int, y: Int) = image.getPixel(x, y).let { Color.red(it) > Color.blue(it) + 80 }
+        // Where the finger was, and only a fourth as long as without the zoom
+        assertTrue(isRed(600, 450))
+        val length = (0 until 1200).count { isRed(it, 450) }
+        val canvasWidth = canvas.fetchSemanticsNode().size.width
+        assertEquals(1200f * 200 / canvasWidth / 4, length.toFloat(), 40f)
+    }
+
+    @Test
+    fun `the look stays on the photo`() {
+        val photo = RectF(0f, 100f, 400f, 300f)
+        // Twice as large around the left edge
+        val look = Look().moved(photo, 400f, 400f, 2f, Offset(0f, 200f), Offset.Zero)
+        assertEquals(Look(2f, 0.25f, 0.5f), look)
+        // Not further than its edge, and never smaller than whole
+        assertEquals(Look(2f, 0.25f, 0.5f), look.moved(RectF(0f, 0f, 800f, 400f), 400f, 400f, 1f, Offset(200f, 200f), Offset(500f, 0f)))
+        assertEquals(Look(), look.moved(RectF(0f, 0f, 800f, 400f), 400f, 400f, 0.1f, Offset(200f, 200f), Offset(50f, 0f)))
     }
 
     @Test

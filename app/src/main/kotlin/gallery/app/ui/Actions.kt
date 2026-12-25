@@ -58,6 +58,9 @@ import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
 import gallery.app.data.Photo
 import gallery.app.data.Place
+import gallery.app.data.canCleanVideo
+import gallery.app.data.canLoseEverything
+import gallery.app.data.canLoseLocation
 import gallery.app.data.canTurn
 import gallery.app.data.cleanCopy
 import gallery.app.data.coversWithFolderMoved
@@ -248,29 +251,37 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     // Without place, camera and date. What can't be cleaned is left out rather than shared as it is.
     fun shareClean(photos: List<Photo>) = work {
+        if (photos.any { it.canCleanVideo() }) {
+            messages.show(text(R.string.preparing))
+        }
         val clean = withContext(Dispatchers.IO) {
             val folder = File(context.cacheDir, "share")
             // Those of last time; the other app has them by now
             folder.deleteRecursively()
-            photos.mapIndexedNotNull { i, photo -> cleanCopy(app, photo, File(folder, "$i")) }
+            photos.mapIndexedNotNull { i, photo -> cleanCopy(app, photo, File(folder, "$i"))?.let { it to photo } }
         }
         if (clean.size < photos.size) {
             messages.show(text(if (clean.isEmpty()) R.string.cant_clean else R.string.some_not_clean))
         }
         if (clean.isNotEmpty()) {
-            send(clean.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) }, clean.map { if (it.extension == "png") "image/png" else "image/jpeg" })
+            send(
+                clean.map { (file, _) -> FileProvider.getUriForFile(context, "${context.packageName}.files", file) },
+                clean.map { (file, photo) -> if (photo.isVideo) photo.mime else if (file.extension == "png") "image/png" else "image/jpeg" },
+            )
         }
     }
 
     fun clean(photos: List<Photo>, everything: Boolean) = work {
-        val can = photos.filter { if (everything) it.mime == "image/jpeg" else it.canTurn() }
+        val can = photos.filter { if (everything) it.canLoseEverything() else it.canLoseLocation() }
         val folder = File(app.cacheDir, "clean").apply { mkdirs() }
         val done = if (can.isEmpty()) 0 else app.changes.edit(can) { photo ->
-            if (everything) {
+            if (photo.isVideo) {
+                app.changes.cleanVideo(photo.uri, everything)
+            } else if (everything) {
                 val clean = app.changes.openOriginal(photo.uri).use { strippedJpeg(it.readBytes(), File(folder, "clean.jpg")) }
                 clean != null && replaceContent(app, app.changes, photo.uri, clean, File(folder, "backup.jpg"))
             } else {
-                app.changes.changeExif(photo.uri, ::removeLocation)
+                app.changes.changeExif(photo.uri, alsoClip = true, ::removeLocation)
             }
         } ?: return@work
         withContext(Dispatchers.IO) { folder.deleteRecursively() }

@@ -43,7 +43,7 @@ straightening, first release. Nothing has been tried on a real phone yet.
 | Copy text from a photo (OCR) | left out | It was two thirds of the APK |
 | 360° panoramas | 7 | |
 | Widget, launcher shortcuts | 7 | |
-| Stacks (RAW+JPEG, bursts), folder tree | later | |
+| Folder tree | later | |
 
 ## Choices
 
@@ -66,8 +66,11 @@ straightening, first release. Nothing has been tried on a real phone yet.
 - **The editor keeps steps, not pixels**: undo has no limit, and the photo is encoded once. Only turning a JPEG, PNG or WebP
   changes no pixels at all. Above 50 megapixels the result is saved smaller. Ultra HDR and the video of a motion photo are lost
   in the edited photo, so saving a copy comes first. HEIC, AVIF and JPEG XL are saved as a JPEG copy.
-- **Sharing without details** makes a copy. JPEG keeps its pixels, others are drawn anew. Videos and GIFs can't be cleaned
-  and are left out.
+- **Sharing without details** makes a copy. JPEG keeps its pixels, others are drawn anew. GIFs can't be cleaned and are left out.
+- **Details of videos** are written over inside the file, so nothing moves and picture and sound stay as they are. Tracks with
+  what a camera measured (GPS, movement) go as a whole. A video that isn't understood completely is left alone, and sharing
+  leaves it out. What can be seen or heard in the video, such as a printed place, stays.
+- **Drawing**: one finger draws, two zoom. A line is as thick on the screen as before, so it is finer in the photo when zoomed in.
 - **Tags** belong to the place and name of a file. They go along when this app moves or renames it, not when another app does.
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
@@ -82,14 +85,11 @@ straightening, first release. Nothing has been tried on a real phone yet.
 The tests run without a phone, with drawn photos and a stand-in for Android's media index. They say nothing about:
 
 - The large photo in the viewer, its zoom, and HEIC, AVIF, JPEG XL, Ultra HDR and animated pictures
-- Playing and cutting videos, motion photos, 360° photos
+- Playing, cutting and cleaning videos, motion photos, 360° photos
 - Android's own questions before a change, access to all files, SD cards, app lock, smaller JPEGs, print, widget
 - Speed and battery
 
 ## Left out or not finished
 
-- Stacks and the folder tree, see the table.
-- Locked single folders with a password of their own: hidden folders ask for the app lock instead.
-- Zooming in while drawing in the editor.
-- Removing the location from videos.
-- Double tap to skip 10 seconds in videos: a double tap zooms, as with photos.
+- The folder tree.
+- Details can't be taken out of GIF, HEIC, AVIF and JPEG XL files themselves, nor out of videos other than MP4, MOV and 3GP.

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,9 +50,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -160,6 +163,32 @@ class EditorState {
     }
 }
 
+// How the photo is seen while drawing. x, y: which part of it is in the middle, from 0 to 1.
+data class Look(val zoom: Float = 1f, val x: Float = 0.5f, val y: Float = 0.5f) {
+    // photo: where all of it is on the screen now; center: the middle between the fingers before they moved
+    fun moved(photo: RectF, areaWidth: Float, areaHeight: Float, change: Float, center: Offset, pan: Offset): Look {
+        val new = (zoom * change).coerceIn(1f, MOST_ZOOM)
+        val growth = new / zoom
+        fun middle(start: Float, length: Float, area: Float, at: Float, by: Float): Float {
+            val newStart = at + by + (start - at) * growth
+            return (area / 2 - newStart) / (length * growth)
+        }
+        return Look(new, middle(photo.left, photo.width(), areaWidth, center.x, pan.x), middle(photo.top, photo.height(), areaHeight, center.y, pan.y)).within(photo, growth, areaWidth, areaHeight)
+    }
+
+    // No empty space beside the photo while there is more of it to see
+    private fun within(photo: RectF, growth: Float, areaWidth: Float, areaHeight: Float) =
+        copy(x = middleWithin(x, photo.width() * growth, areaWidth), y = middleWithin(y, photo.height() * growth, areaHeight))
+}
+
+private const val MOST_ZOOM = 8f
+
+private fun middleWithin(middle: Float, length: Float, area: Float): Float {
+    if (length <= area) return 0.5f
+    val half = area / 2 / length
+    return middle.coerceIn(half, 1 - half)
+}
+
 // isOurs = false: it came from another app and can only be saved as a copy
 @Composable
 fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, onClose: () -> Unit) {
@@ -170,6 +199,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
     var color by remember { mutableStateOf(Colors[0]) }
     var width by remember { mutableStateOf(0.25f) }
     var chosen by remember { mutableStateOf(-1) }
+    var look by remember { mutableStateOf(Look()) }
     var ratio by remember { mutableStateOf<Float?>(null) }
     var askLeave by remember { mutableStateOf(false) }
     var askSize by remember { mutableStateOf(false) }
@@ -219,6 +249,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
             else -> leave()
         }
     }
+    LaunchedEffect(tool) { look = Look() }
     LaunchedEffect(hasFailed) {
         if (hasFailed) {
             messages.show(cantOpen)
@@ -253,13 +284,15 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
             val from = source
             val picture = filtered
             if (from != null && picture != null) {
-                val shown = Shown(edit, from, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), isWhole = tool == Tool.CROP)
+                val shown = Shown(edit, from, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), isWhole = tool == Tool.CROP, if (tool == Tool.DRAW) look else Look())
+                val shownNow by rememberUpdatedState(shown)
                 val label = stringResource(R.string.photo_label, photo.name)
                 var drawing by remember { mutableStateOf<Stroke?>(null) }
                 val gestures = when (tool) {
                     Tool.CROP -> Modifier.pointerInput(shown.frame, ratio, from) { cropGestures({ state.edit }, shown, ratio) { key, crop -> state.change(key) { it.copy(crop = crop) } } }
-                    Tool.DRAW -> Modifier.pointerInput(shown.frame, color, width, from) {
-                        drawGestures(shown, color.toArgb(), (4 + width * 60).dp.toPx() / 4, { drawing = it }) { stroke ->
+                    Tool.DRAW -> Modifier.pointerInput(color, width, from) {
+                        // Not started anew for each step of zooming, which would end the zooming
+                        drawGestures({ shownNow }, color.toArgb(), (4 + width * 60).dp.toPx() / 4, { drawing = it }, { look = it }) { stroke ->
                             drawing = null
                             state.change { it.copy(strokes = it.strokes + stroke) }
                         }
@@ -271,7 +304,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                     }
                     else -> Modifier
                 }
-                Canvas(Modifier.fillMaxSize().semantics { contentDescription = label }.then(gestures)) {
+                Canvas(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = label }.then(gestures)) {
                     val now = drawing?.let { edit.copy(strokes = edit.strokes + it) } ?: edit
                     drawIntoCanvas {
                         val canvas = it.nativeCanvas
@@ -310,6 +343,17 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                     Tool.DRAW -> Column {
                         ColorRow(color) { color = it }
                         SeekLine(width, { width = it }, stringResource(R.string.thickness), Modifier.padding(horizontal = SidePadding))
+                        // As high as with the button, or the photo would jump
+                        Box(Modifier.fillMaxWidth().height(48.dp), Alignment.Center) {
+                            if (look.zoom > 1f) {
+                                val zoom = String.format(Locale.ENGLISH, "%.1f×", look.zoom)
+                                Box(Modifier.fillMaxHeight().clickable(role = Role.Button) { look = Look() }.padding(horizontal = SidePadding), Alignment.Center) {
+                                    Caps(stringResource(R.string.whole_photo, zoom), style = MaterialTheme.typography.labelSmall)
+                                }
+                            } else {
+                                Caps(stringResource(R.string.zoom_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                     Tool.TEXT, Tool.EMOJI -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (tool == Tool.TEXT) {
@@ -378,7 +422,7 @@ private fun Modifier.drawBehindLine(isOn: Boolean): Modifier {
 }
 
 // Where the photo is on the screen. isWhole: with what will be cut off, for the crop tool.
-private class Shown(edit: Edit, source: Source, areaWidth: Float, areaHeight: Float, isWhole: Boolean) {
+private class Shown(edit: Edit, source: Source, val areaWidth: Float, val areaHeight: Float, isWhole: Boolean, val look: Look) {
     val turnedWidth: Int
     val turnedHeight: Int
 
@@ -391,6 +435,8 @@ private class Shown(edit: Edit, source: Source, areaWidth: Float, areaHeight: Fl
     val photoScale: Float
     private val left: Float
     private val top: Float
+    private val fitWidth: Float
+    private val fitHeight: Float
 
     // The same as long as the gestures mean the same
     val frame: List<Any>
@@ -402,16 +448,28 @@ private class Shown(edit: Edit, source: Source, areaWidth: Float, areaHeight: Fl
         val part = cropRect(if (isWhole) Crop() else edit.crop, w, h)
         // Room for the corners at the edge
         val space = if (isWhole) 24f else 0f
-        scale = minOf((areaWidth - 2 * space) / part.width(), (areaHeight - 2 * space) / part.height())
+        val fit = minOf((areaWidth - 2 * space) / part.width(), (areaHeight - 2 * space) / part.height())
+        fitWidth = part.width() * fit
+        fitHeight = part.height() * fit
+        scale = fit * look.zoom
         photoScale = scale * edit.zoom(source.width, source.height)
-        left = (areaWidth - part.width() * scale) / 2 - part.left * scale
-        top = (areaHeight - part.height() * scale) / 2 - part.top * scale
+        clip = placeWith(look)
+        left = clip.left - part.left * scale
+        top = clip.top - part.top * scale
         matrix = edit.turnMatrix(source.width, source.height).apply {
             postScale(scale, scale)
             postTranslate(left, top)
         }
-        clip = RectF(left + part.left * scale, top + part.top * scale, left + part.right * scale, top + part.bottom * scale)
         frame = listOf(edit.turns, edit.isMirrored, edit.angle, clip.left, clip.top, scale, left, top)
+    }
+
+    // Where the photo would be on the screen
+    fun placeWith(look: Look): RectF {
+        val width = fitWidth * look.zoom
+        val height = fitHeight * look.zoom
+        val x = areaWidth / 2 - width * middleWithin(look.x, width, areaWidth)
+        val y = areaHeight / 2 - height * middleWithin(look.y, height, areaHeight)
+        return RectF(x, y, x + width, y + height)
     }
 
     fun toOriginal(at: Offset): Offset {
@@ -538,8 +596,17 @@ fun moveCrop(start: Crop, x: Float, y: Float, left: Boolean, top: Boolean, right
     )
 }
 
-private suspend fun PointerInputScope.drawGestures(shown: Shown, color: Int, width: Float, onDraw: (Stroke?) -> Unit, onDone: (Stroke) -> Unit) = awaitEachGesture {
+// One finger draws, two zoom and move
+private suspend fun PointerInputScope.drawGestures(
+    shownNow: () -> Shown,
+    color: Int,
+    width: Float,
+    onDraw: (Stroke?) -> Unit,
+    onLook: (Look) -> Unit,
+    onDone: (Stroke) -> Unit,
+) = awaitEachGesture {
     val down = awaitFirstDown()
+    val shown = shownNow()
     val points = ArrayList<Float>()
     fun add(at: Offset) {
         val point = shown.toOriginal(at)
@@ -551,9 +618,18 @@ private suspend fun PointerInputScope.drawGestures(shown: Shown, color: Int, wid
     // A dot
     add(down.position + Offset(0.5f, 0f))
     onDraw(stroke())
+    var isZooming = false
+    var isLine = false
     while (true) {
-        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } > 1) {
+            isZooming = true
+            break
+        }
+        val change = event.changes.firstOrNull { it.id == down.id } ?: break
         if (!change.pressed) break
+        // Two fingers never come down at exactly the same time, so a short one is no line yet
+        isLine = isLine || change.uptimeMillis - down.uptimeMillis > 300 && (change.position - down.position).getDistance() > 24.dp.toPx()
         if (change.positionChanged()) {
             change.historical.forEach { add(it.position) }
             add(change.position)
@@ -561,7 +637,23 @@ private suspend fun PointerInputScope.drawGestures(shown: Shown, color: Int, wid
             onDraw(stroke())
         }
     }
-    onDone(stroke())
+    if (!isZooming) {
+        onDone(stroke())
+        return@awaitEachGesture
+    }
+    if (isLine) onDone(stroke()) else onDraw(null)
+    var look = shown.look
+    // Until all fingers are up, or the last one would draw
+    while (true) {
+        val event = awaitPointerEvent()
+        if (event.changes.none { it.pressed }) break
+        val center = event.calculateCentroid(useCurrent = false)
+        if (event.changes.count { it.pressed } > 1 && center != Offset.Unspecified) {
+            look = look.moved(shown.placeWith(look), shown.areaWidth, shown.areaHeight, event.calculateZoom(), center, event.calculatePan())
+            onLook(look)
+        }
+        event.changes.forEach { it.consume() }
+    }
 }
 
 private suspend fun PointerInputScope.stickerGestures(
