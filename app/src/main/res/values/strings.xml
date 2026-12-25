@@ -85,7 +85,7 @@
     </plurals>
     <string name="without_asking">Change without asking</string>
 
-    <string name="all_files">Access to all files</string>
+    <string name="all_files">Access all files</string>
     <string name="all_files_title">Move photos to any folder</string>
     <string name="all_files_text">For that, Gallery needs access to all files. Android then also no longer asks before each change. Turn it on for Gallery on the next page.</string>
     <string name="not_now">Not now</string>
@@ -111,7 +111,7 @@
     <string name="folder_size">Size of the folder</string>
     <!-- For screen readers: name, number of files, size -->
     <string name="folder_label">%1$s, %2$s, %3$s</string>
-    <string name="use_as_cover">Use as folder cover</string>
+    <string name="use_as_cover">Make folder cover</string>
     <string name="newest_as_cover">Use newest as cover</string>
     <string name="cover_set">Now the cover of %s</string>
     <string name="pin">Pin to the top</string>
@@ -143,7 +143,7 @@
     <string name="redo">Redo</string>
     <string name="save">Save</string>
     <string name="save_copy">Save a copy</string>
-    <string name="replace_original">Replace the original</string>
+    <string name="replace_original">Replace original</string>
     <string name="saving">Saving</string>
     <string name="saved">Saved</string>
     <string name="not_saved">It could not be saved</string>

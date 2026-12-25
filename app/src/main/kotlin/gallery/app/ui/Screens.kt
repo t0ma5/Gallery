@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings as SystemSettings
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -105,7 +107,8 @@ fun GalleryScreens(
     val host = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undo = stringResource(R.string.undo)
-    val messages = remember(host, undo) { Messages(scope, host, undo) }
+    val context = LocalContext.current
+    val messages = remember(host, undo) { Messages(scope, host, undo, context.getSystemService(AccessibilityManager::class.java)) }
     val actions = rememberPhotoActions(app, messages)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
@@ -128,7 +131,7 @@ fun GalleryScreens(
                 Open.Duplicates -> DuplicatesScreen(app, actions, close)
             }
             AskBoxes(app, actions)
-            SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { Banner(it) }
         }
     }
 }

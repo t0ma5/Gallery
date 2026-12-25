@@ -133,7 +133,7 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("Screenshots").performClick()
         assertEquals("Screenshot_0.png", cover())
         longPress("Photo, Screenshot_3.png")
-        menu("Use as folder cover")
+        menu("Make folder cover")
         assertEquals("Screenshot_3.png", cover())
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Screenshots").performTouchInput { longClick() }

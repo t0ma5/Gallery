@@ -10,6 +10,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -216,6 +217,25 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithText("Undo").performClick()
         waitFor(5_000) { app.library.noMedia.size == 1 }
         assertEquals(emptyList<String>(), media.asked)
+    }
+
+    @Test
+    fun `undo is there for five seconds, with the same space on both sides`() {
+        waitForPhotos()
+        longPress("Photo, IMG_5.jpg")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Delete").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        val text = rule.onNodeWithText("1 moved to the bin").fetchSemanticsNode().boundsInRoot
+        // The part that can be tapped has its space inside
+        val undo = rule.onNodeWithText("Undo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val width = rule.onRoot().fetchSemanticsNode().size.width
+        assertEquals(text.left, width - undo.right, 2f)
+        rule.mainClock.advanceTimeBy(3_500)
+        rule.onNodeWithText("Undo").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.onNodeWithText("Undo").assertDoesNotExist()
+        rule.mainClock.autoAdvance = true
     }
 
     @Test

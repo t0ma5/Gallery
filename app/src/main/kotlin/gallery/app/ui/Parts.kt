@@ -31,6 +31,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -162,6 +164,22 @@ fun ChoiceMenu(open: Boolean, onClose: () -> Unit, choices: () -> List<Choice>) 
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        }
+    }
+}
+
+// A short message at the bottom. The one of Material has more space on the right than on the left.
+@Composable
+fun Banner(data: SnackbarData) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.padding(12.dp).widthIn(max = 600.dp).fillMaxWidth(), color = colors.inverseSurface, contentColor = colors.inverseOnSurface) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(data.visuals.message, Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
+            data.visuals.actionLabel?.let { label ->
+                Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { data.performAction() }.padding(horizontal = 16.dp), Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

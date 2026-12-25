@@ -11,6 +11,9 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS
+import android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
@@ -86,16 +89,25 @@ import kotlinx.coroutines.withTimeoutOrNull
 // How many folders are remembered that photos went to
 private const val MOST_LAST = 3
 
+// Long enough to read and tap, short enough not to be in the way
+private const val UNDO_TIME = 5_000
+
 // Short messages at the bottom; a new one replaces the one before
-class Messages(private val scope: CoroutineScope, private val host: SnackbarHostState, private val undoLabel: String) {
+class Messages(private val scope: CoroutineScope, private val host: SnackbarHostState, private val undoLabel: String, private val accessibility: AccessibilityManager) {
     private var job: Job? = null
 
     fun show(text: String, undo: (() -> Unit)? = null) {
         job?.cancel()
         job = scope.launch {
-            val duration = if (undo == null) SnackbarDuration.Short else SnackbarDuration.Long
-            if (host.showSnackbar(text, undoLabel.takeIf { undo != null }, duration = duration) == SnackbarResult.ActionPerformed) {
-                undo?.invoke()
+            if (undo == null) {
+                host.showSnackbar(text)
+                return@launch
+            }
+            // Android gives more time to those who asked for it in its settings
+            val time = accessibility.getRecommendedTimeoutMillis(UNDO_TIME, FLAG_CONTENT_TEXT or FLAG_CONTENT_CONTROLS)
+            val result = withTimeoutOrNull(time.toLong()) { host.showSnackbar(text, undoLabel, duration = SnackbarDuration.Indefinite) }
+            if (result == SnackbarResult.ActionPerformed) {
+                undo()
             }
         }
     }
