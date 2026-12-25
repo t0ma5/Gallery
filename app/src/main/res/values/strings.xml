@@ -91,7 +91,7 @@
     <string name="not_now">Not now</string>
 
     <string name="folder_tiles">Folders as tiles</string>
-    <string name="no_media_folders">Folders with .nomedia</string>
+    <string name="no_media_folders">Show hidden folders</string>
     <string name="only_favorites">Only favorites</string>
     <string name="no_favorites">No favorites here</string>
     <string name="rename_folder">Rename folder</string>

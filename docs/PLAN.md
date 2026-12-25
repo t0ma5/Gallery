@@ -50,7 +50,7 @@ straightening, first release. Nothing has been tried on a real phone yet.
 - **Android 11 and up.** Its bin and its favorites replace the private ones, where Tomato Gallery had many of its bugs.
 - **Access to all files** is asked for once and optional (owner, 25 December 2026). With it photos can be moved to any folder but
   the private ones of other apps, and Android no longer asks before each change; the app itself still asks before something
-  is deleted for good. Folders with a `.nomedia` file can be shown then, off by default. They are only in the folders, not
+  is deleted for good. Folders with a `.nomedia` file can be shown then ("Show hidden folders"), off by default. They are only in the folders, not
   among all photos. Android doesn't know the length of videos in them, so these can't be cut.
   Google Play allows this access only to few kinds of apps, so a release there would need a version without it.
 - **Folders are tiles** without space between them, 2 to 5 in a row by pinching, or a list. Name, number of files and size are
