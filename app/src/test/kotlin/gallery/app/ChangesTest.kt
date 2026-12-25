@@ -226,7 +226,7 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithContentDescription("Delete").performClick()
         waitFor(5_000) { rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.autoAdvance = false
-        val text = rule.onNodeWithText("1 moved to the bin").fetchSemanticsNode().boundsInRoot
+        val text = rule.onNodeWithText("Moved to the bin").fetchSemanticsNode().boundsInRoot
         // The part that can be tapped has its space inside
         val undo = rule.onNodeWithText("Undo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val width = rule.onRoot().fetchSemanticsNode().size.width
