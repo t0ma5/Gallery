@@ -17,11 +17,14 @@ import android.provider.MediaStore.MediaColumns
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.withTranslation
 import androidx.test.core.app.ApplicationProvider
@@ -107,6 +110,16 @@ abstract class ScreenTest {
     protected fun menu(entry: String, substring: Boolean = false) {
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText(entry, substring).performClick()
+        rule.waitForIdle()
+    }
+
+    // Opens the page of settings, changes some and goes back
+    protected fun settings(vararg names: String, page: String? = null) {
+        menu("Settings")
+        for (name in names) rule.onNode(hasText(name) and isToggleable()).performScrollTo().performClick()
+        rule.waitForIdle()
+        if (page != null) picture(page)
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
     }
 

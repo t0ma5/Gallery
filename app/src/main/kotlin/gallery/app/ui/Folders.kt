@@ -1,7 +1,6 @@
 // The folders, as tiles or as a list
 package gallery.app.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,8 +41,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -161,19 +158,3 @@ private fun Cover(folder: Folder, side: Int, modifier: Modifier) =
 
 @Composable
 private fun Pin(color: Color) = Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.pinned), Modifier.size(14.dp), color)
-
-// What the folders show besides their pictures
-@Composable
-fun FolderInfoBox(settings: Settings, onClose: () -> Unit) {
-    ActionBox(stringResource(R.string.folder_info), null, onClose, listOf(Action(stringResource(R.string.done), strong = true, onClick = onClose))) {
-        Column {
-            InfoRow(R.string.name, settings.folderNames) { settings.folderNames = it }
-            InfoRow(R.string.file_count, settings.folderCounts) { settings.folderCounts = it }
-            InfoRow(R.string.folder_size, settings.folderSizes) { settings.folderSizes = it }
-        }
-    }
-}
-
-@Composable
-private fun InfoRow(@StringRes text: Int, isOn: Boolean, onChange: (Boolean) -> Unit) =
-    BoxRow(stringResource(text) + if (isOn) "  •" else "", null, Modifier.semantics { toggleableState = ToggleableState(isOn) }) { onChange(!isOn) }

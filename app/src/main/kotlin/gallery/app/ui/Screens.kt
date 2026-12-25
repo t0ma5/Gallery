@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import android.provider.Settings as SystemSettings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
@@ -129,6 +128,7 @@ fun GalleryScreens(
                 is Open.Trim -> TrimScreen(app, open.video, messages, close)
                 is Open.Panorama -> PanoramaScreen(open.photo, close)
                 Open.Duplicates -> DuplicatesScreen(app, actions, close)
+                Open.Settings -> SettingsPage(app, actions, close)
             }
             AskBoxes(app, actions)
             SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { Banner(it) }
@@ -172,7 +172,6 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     var words by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(emptySet()) }
     var askSort by remember { mutableStateOf(false) }
-    var askInfo by remember { mutableStateOf(false) }
     // In the open folder
     var onlyFavorites by rememberSaveable { mutableStateOf(false) }
 
@@ -279,7 +278,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     if (!inBin && !inHidden) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, onlyFavorites, { onlyFavorites = it }, folderGrid, showFolders, inBin, inHidden, pick != null, { askSort = true }, { askInfo = true }, { where = Where.BIN }, {
+                    MainMenu(app, actions, folder, onlyFavorites, { onlyFavorites = it }, folderGrid, inBin, inHidden, pick != null, { askSort = true }, { where = Where.BIN }, {
                         val open = { where = Where.HIDDEN }
                         if (app.lock.isOn && app.lock.isPossible && activity != null) askForUnlock(activity, open) else open()
                     }) {
@@ -352,9 +351,6 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 }
             }
         }
-    }
-    if (askInfo) {
-        FolderInfoBox(settings) { askInfo = false }
     }
     if (askSort) {
         SortBox(sort, { askSort = false }) {
@@ -475,40 +471,18 @@ private fun MainMenu(
     onlyFavorites: Boolean,
     onOnlyFavorites: (Boolean) -> Unit,
     folderGrid: LazyGridState,
-    showFolders: Boolean,
     inBin: Boolean,
     inHidden: Boolean,
     isPicking: Boolean,
     onSort: () -> Unit,
-    onInfo: () -> Unit,
     onBin: () -> Unit,
     onHidden: () -> Unit,
     onFolderGone: () -> Unit,
 ) {
-    val settings = app.settings
-    val lock = app.lock
-    val activity = LocalActivity.current
     val resources = LocalResources.current
     val bin = app.library.bin
     if (inBin && bin.isEmpty()) {
         return
-    }
-    val look: List<Choice> = if (!showFolders) {
-        emptyList()
-    } else {
-        listOf(
-            Choice(R.string.folder_tiles, !settings.folderList) { settings.folderList = !settings.folderList },
-            Choice(R.string.folder_info, action = onInfo),
-            Choice(R.string.no_media_folders, settings.noMedia && app.library.seesAll) {
-                if (app.library.seesAll) {
-                    settings.noMedia = !settings.noMedia
-                    app.library.refresh()
-                } else {
-                    settings.noMedia = true
-                    actions.askAllFiles()
-                }
-            },
-        )
     }
     MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
         when {
@@ -516,36 +490,15 @@ private fun MainMenu(
                 Choice(R.string.restore_all) { actions.restore(bin) },
                 Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
-            isPicking -> listOf(Choice(R.string.sort_by, action = onSort)) + look
+            isPicking || inHidden && folder == null -> listOf(Choice(R.string.sort_by, action = onSort))
             folder != null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.only_favorites, onlyFavorites) { onOnlyFavorites(!onlyFavorites) }) +
                 folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
-            inHidden -> listOf(Choice(R.string.sort_by, action = onSort)) + look
-            else -> listOf(Choice(R.string.sort_by, action = onSort)) + look + listOfNotNull(
+            else -> listOf(
+                Choice(R.string.sort_by, action = onSort),
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
                 Choice(R.string.duplicates) { actions.open = Open.Duplicates },
-                Choice(R.string.app_lock, lock.isOn, divider = true) {
-                    val turn = {
-                        lock.turn(!lock.isOn)
-                        actions.messages.show(resources.getString(if (lock.isOn) R.string.lock_on else R.string.lock_off))
-                    }
-                    when {
-                        !lock.isPossible -> actions.messages.show(resources.getString(R.string.lock_impossible))
-                        // Not everyone who holds the phone may turn it off
-                        lock.isOn && activity != null -> askForUnlock(activity, turn)
-                        else -> turn()
-                    }
-                },
-                Choice(R.string.all_files, app.library.seesAll) { actions.askAllFiles() },
-                // Access to all files includes it
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !app.library.seesAll) {
-                    Choice(R.string.without_asking, MediaStore.canManageMedia(app)) {
-                        actions.start(Intent(SystemSettings.ACTION_REQUEST_MANAGE_MEDIA, Uri.fromParts("package", app.packageName, null)))
-                    }
-                } else {
-                    null
-                },
-                Choice(R.string.light_theme, settings.light) { settings.light = !settings.light },
+                Choice(R.string.settings, divider = true) { actions.open = Open.Settings },
             )
         }
     }

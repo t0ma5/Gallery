@@ -133,6 +133,7 @@ sealed interface Open {
     class Trim(val video: Photo) : Open
     class Panorama(val photo: Photo) : Open
     data object Duplicates : Open
+    data object Settings : Open
 }
 
 class PhotoActions(private val app: GalleryApp, private val context: Context, val messages: Messages) {

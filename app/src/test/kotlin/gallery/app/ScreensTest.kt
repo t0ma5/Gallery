@@ -15,6 +15,7 @@ import androidx.compose.ui.test.pinch
 import gallery.app.data.coversOf
 import gallery.app.data.foldersOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
@@ -42,7 +43,11 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertDoesNotExist()
         rule.onNodeWithContentDescription("Menu").performClick()
         picture("menu")
+        rule.onNodeWithText("Settings").performClick()
+        picture("settings")
         rule.onNodeWithText("Light theme").performClick()
+        picture("settings-light")
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("ALL").performClick()
         picture("light")
         assertTrue(app.settings.light)
@@ -111,7 +116,7 @@ class ScreensTest : ScreenTest() {
         assertTrue(left("Screenshots") < left("Camera"))
         rule.onNodeWithContentDescription("Pinned").assertIsDisplayed()
         picture("pinned")
-        menu("Folders as tiles", substring = true)
+        settings("Folders as tiles")
         assertTrue(app.settings.folderList)
         fun top(folder: String) = rule.onNodeWithText(folder).fetchSemanticsNode().boundsInRoot.top
         assertTrue(top("Screenshots") < top("Camera"))
@@ -140,12 +145,7 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("Use newest as cover").performClick()
         rule.waitForIdle()
         assertEquals("Screenshot_0.png", cover())
-        menu("Shown on folders")
-        rule.onNodeWithText("Name", substring = true).performClick()
-        rule.onNodeWithText("Size of the folder", substring = true).performClick()
-        picture("folder-info")
-        rule.onNodeWithText("DONE").performClick()
-        rule.waitForIdle()
+        settings("Name", "Size of the folder", page = "folder-info")
         rule.onNodeWithText("Camera").assertDoesNotExist()
         rule.onNodeWithText("16").assertIsDisplayed()
         // Screen readers still say everything
@@ -179,6 +179,24 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("NOT NOW").performClick()
         rule.onNodeWithText("TODAY").assertIsDisplayed()
         assertTrue(app.settings.askedAll)
+    }
+
+    @Test
+    fun `settings that need Android`() {
+        waitForPhotos()
+        // No screen lock on this phone
+        settings("App lock")
+        assertFalse(app.settings.lock)
+        settings("Folders hidden by apps")
+        assertEquals("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", shadowOf(rule.activity).nextStartedActivity.action)
+        // It was not allowed, so it must not begin by itself later
+        rule.runOnUiThread { app.library.refresh() }
+        waitFor(5_000) { !app.settings.noMedia }
+        settings("Change without asking")
+        assertEquals("android.settings.REQUEST_MANAGE_MEDIA", shadowOf(rule.activity).nextStartedActivity.action)
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        settings("App lock")
+        assertTrue(app.settings.lock)
     }
 
     @Test
