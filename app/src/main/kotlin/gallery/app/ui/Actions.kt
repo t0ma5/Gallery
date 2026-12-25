@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -399,7 +400,24 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
             if (app.changes.launch === launch) app.changes.launch = null
         }
     }
-    return remember(context, messages) { PhotoActions(app, context, messages) }
+    // Kept while the app is locked, and when Android ends it, as it does after access was taken back in its settings
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    val actions = remember(context, messages) {
+        PhotoActions(app, context, messages).apply {
+            open = when (page) {
+                "settings" -> Open.Settings
+                "duplicates" -> Open.Duplicates
+                else -> null
+            }
+        }
+    }
+    val now = when (actions.open) {
+        Open.Settings -> "settings"
+        Open.Duplicates -> "duplicates"
+        else -> null
+    }
+    SideEffect { page = now }
+    return actions
 }
 
 @Composable

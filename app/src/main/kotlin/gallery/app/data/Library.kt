@@ -67,6 +67,8 @@ class Library(private val context: Context, private val scope: CoroutineScope, p
     // Each time the app comes to the front: access may have changed in the settings
     fun refresh() {
         seesAll = Environment.isExternalStorageManager()
+        // Whoever turns it off later knows it already
+        if (seesAll && !settings.askedAll) settings.askedAll = true
         // Nobody allowed it, so it must not begin some day later by itself
         if (!seesAll && settings.noMedia) settings.noMedia = false
         access = if (seesAll) Access.ALL else readAccess()

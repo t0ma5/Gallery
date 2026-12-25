@@ -9,6 +9,7 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -80,6 +84,8 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                     actions.messages.show(if (it) lockOn else lockOff)
                 }
                 when {
+                    // Without a screen lock on the phone there is nothing to ask for
+                    !it && !lock.isPossible -> turn()
                     !lock.isPossible -> actions.messages.show(lockImpossible)
                     // Not everyone who holds the phone may turn it off
                     !it && activity != null -> askForUnlock(activity, turn)
@@ -95,9 +101,26 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                     actions.start(Intent(SystemSettings.ACTION_REQUEST_MANAGE_MEDIA, Uri.fromParts("package", app.packageName, null)))
                 }
             }
+
+            HorizontalDivider(Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            // The browser opens it: this app can't go online
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { actions.start(Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY))) }
+                    .heightIn(min = 56.dp).padding(horizontal = SidePadding, vertical = 10.dp),
+                Arrangement.spacedBy(16.dp),
+                Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_github), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.github), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                    Text(REPOSITORY.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }
+
+private const val REPOSITORY = "https://github.com/t0ma5/Gallery"
 
 @Composable
 private fun Group(name: Int) = Caps(

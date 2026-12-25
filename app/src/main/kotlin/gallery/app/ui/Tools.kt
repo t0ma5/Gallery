@@ -80,7 +80,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ToolScreen(title: String, onClose: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().besideCutout()) {
         TopRow {
             IconAction(R.drawable.ic_back, stringResource(R.string.back), onClose, Modifier.padding(start = 6.dp))
             Caps(title, Modifier.weight(1f).padding(start = 6.dp, end = 12.dp).semantics { heading() }, MaterialTheme.typography.labelLarge)

@@ -96,6 +96,7 @@
     <string name="look">Look</string>
     <string name="privacy">Privacy</string>
     <string name="access">Access</string>
+    <string name="github">Source code on GitHub</string>
     <string name="folder_tiles">Folders as tiles</string>
     <string name="folder_tiles_note">Off: folders as a list</string>
     <string name="no_media_note">Folders with a .nomedia file, which gallery apps skip. Needs access to all files.</string>

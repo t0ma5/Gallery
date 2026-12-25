@@ -2,12 +2,16 @@ package gallery.app
 
 import android.app.KeyguardManager
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -187,6 +191,8 @@ class ScreensTest : ScreenTest() {
         // No screen lock on this phone
         settings("App lock")
         assertFalse(app.settings.lock)
+        // The message about it covers the last rows for a moment
+        rule.mainClock.advanceTimeBy(5_000)
         settings("Folders hidden by apps")
         assertEquals("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", shadowOf(rule.activity).nextStartedActivity.action)
         // It was not allowed, so it must not begin by itself later
@@ -197,6 +203,39 @@ class ScreensTest : ScreenTest() {
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         settings("App lock")
         assertTrue(app.settings.lock)
+        // The screen lock of the phone is gone: nobody can be asked, and it can still be turned off
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
+        settings("App lock")
+        assertFalse(app.settings.lock)
+    }
+
+    @Test
+    fun `the settings keep touches and stay open while locked`() {
+        waitForPhotos()
+        menu("Settings")
+        // Where the menu of the gallery is, under the page
+        rule.onRoot().performTouchInput { click(topRight + Offset(-40f, 60f)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Bin").assertDoesNotExist()
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        rule.runOnUiThread {
+            app.lock.turn(true)
+            app.lock.onActivityStopped(rule.activity)
+            app.lock.comeBack(SystemClock.elapsedRealtime() + 61_000)
+        }
+        rule.onNodeWithText("Light theme").assertDoesNotExist()
+        rule.runOnUiThread { app.lock.unlock() }
+        rule.onNodeWithText("Light theme").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the end of the settings leads to GitHub`() {
+        waitForPhotos()
+        menu("Settings")
+        rule.onNodeWithText("Source code on GitHub").performScrollTo().performClick()
+        val intent = shadowOf(rule.activity).nextStartedActivity
+        assertEquals("android.intent.action.VIEW https://github.com/t0ma5/Gallery", "${intent.action} ${intent.data}")
+        picture("settings-end")
     }
 
     @Test

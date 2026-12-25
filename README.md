@@ -26,7 +26,7 @@ The real app with drawn photos. The tests make these pictures.
   </tr>
   <tr>
     <td align="center"><img src="docs/pictures/cover.png" width="200" alt="Choosing a folder cover"><br><sub>Choosing a folder cover</sub></td>
-    <td align="center"><img src="docs/pictures/folder-info.png" width="200" alt="What folders show"><br><sub>What folders show</sub></td>
+    <td align="center"><img src="docs/pictures/settings.png" width="200" alt="Settings"><br><sub>Settings</sub></td>
     <td align="center"><img src="docs/pictures/folder-list.png" width="200" alt="Folders as a list"><br><sub>Folders as a list</sub></td>
     <td align="center"><img src="docs/pictures/move.png" width="200" alt="Moving to a folder"><br><sub>Moving to a folder</sub></td>
   </tr>

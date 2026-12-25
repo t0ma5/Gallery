@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -122,16 +123,20 @@ fun GalleryScreens(
                 }
             }
             val close = { actions.open = null }
-            when (val open = actions.open) {
-                null -> Unit
-                is Open.Edit -> Editor(app, open.photo, isOurs = true, messages, close)
-                is Open.Trim -> TrimScreen(app, open.video, messages, close)
-                is Open.Panorama -> PanoramaScreen(open.photo, close)
-                Open.Duplicates -> DuplicatesScreen(app, actions, close)
-                Open.Settings -> SettingsPage(app, actions, close)
+            actions.open?.let { open ->
+                // Touches where the page has nothing must not reach what is under it
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { }) {
+                    when (open) {
+                        is Open.Edit -> Editor(app, open.photo, isOurs = true, messages, close)
+                        is Open.Trim -> TrimScreen(app, open.video, messages, close)
+                        is Open.Panorama -> PanoramaScreen(open.photo, close)
+                        Open.Duplicates -> DuplicatesScreen(app, actions, close)
+                        Open.Settings -> SettingsPage(app, actions, close)
+                    }
+                }
             }
             AskBoxes(app, actions)
-            SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { Banner(it) }
+            SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().besideCutout()) { Banner(it) }
         }
     }
 }
@@ -177,6 +182,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
 
     LaunchedEffect(begin) {
         if (begin != null) {
+            actions.open = null
             folderId = null
             onlyFavorites = false
             selected = emptySet()
@@ -548,7 +554,7 @@ private fun AskAccess(library: Library) {
     }
 }
 
-// After the photos are there: it is optional, and can be turned on later in the menu
+// After the photos are there: it is optional, and can be turned on later in the settings
 @Composable
 private fun AskAllFiles(actions: PhotoActions, onNotNow: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(SidePadding), Alignment.Center) {
