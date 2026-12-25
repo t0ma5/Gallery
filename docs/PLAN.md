@@ -55,7 +55,7 @@ straightening, first release. Nothing has been tried on a real phone yet.
   Google Play allows this access only to few kinds of apps, so a release there would need a version without it.
 - **Folders are tiles** without space between them, 2 to 5 in a row by pinching, or a list. Name, number of files and size are
   inside the picture, and each can be turned off. A photo can be chosen as the cover, otherwise it is the newest one. Pinned ones come first, also when choosing where to move to.
-- **Licence GPL-3.0**, because code of Tomato Gallery is reused.
+- **Licence AGPL-3.0** (owner, 25 December 2026). The reused code of Tomato Gallery stays GPL-3.0, which allows being combined with it.
 - **Compose, one activity**, no database for photos: Android's index is the source, read again when it changes.
 - **Coil** loads pictures, **Telephoto** zooms them in tiles, **Media3** plays videos. Grid pictures come from Android's own thumbnails.
 - **Newest stable libraries**, alphas only where nothing else exists.
