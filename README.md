@@ -1,15 +1,12 @@
 # Gallery
 
-A flat, dark photo gallery for Android 11 and up. No internet permission, no Google Play services, no ads, no tracking.
+Minimalist gallery app with privacy in mind, for Android 11+. No internet permission, no Google Play services, no ads, no tracking, no bloatware.
 
 **[Download the newest release](https://github.com/t0ma5/Gallery/releases/latest)**, about 10 MB, for phones with arm64.
 
-This is an early version. Its tests run without a phone, so keep a copy of photos that matter to you.
-Builds between releases are on the [Actions](https://github.com/t0ma5/Gallery/actions) page, for those signed in to GitHub.
-
 ## How it looks
 
-The real app with drawn photos. The tests make these pictures.
+The real app with drawn photos.
 
 <table>
   <tr>
