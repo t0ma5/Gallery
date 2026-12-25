@@ -6,6 +6,7 @@ import gallery.app.data.Sort
 import gallery.app.data.canChangeFolder
 import gallery.app.data.canHold
 import gallery.app.data.coversWithFolderMoved
+import gallery.app.data.isFree
 import gallery.app.data.isHidden
 import gallery.app.data.matches
 import gallery.app.data.parentsFor
@@ -128,8 +129,12 @@ class DataTest {
         assertEquals("a", File(root, "Pictures/New/Trip 2/Lake/a.txt").readText())
         assertTrue(renameDirectory(File(root, "Pictures/New"), File(root, "Pictures/NEW")))
         assertEquals(listOf("NEW"), File(root, "Pictures").list()!!.toList())
+        // An empty one is no obstacle
+        File(root, "Pictures/Empty").mkdirs()
+        assertTrue(isFree(File(root, "Pictures/Empty")))
+        assertFalse(isFree(File(root, "Pictures/NEW")))
         // Never into one that is there already
-        File(root, "Pictures/Other").mkdirs()
+        File(root, "Pictures/Other/More").mkdirs()
         assertFalse(renameDirectory(File(root, "Pictures/NEW"), File(root, "Pictures/Other")))
         assertFalse(renameDirectory(File(root, "Pictures/None"), File(root, "Pictures/Some")))
     }

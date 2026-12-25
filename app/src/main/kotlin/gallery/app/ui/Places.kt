@@ -99,7 +99,7 @@ private fun FolderChoice(folders: List<Folder>, last: String, words: String, onN
     val found = remember(folders, words) { folders.filter { matches("${it.name} ${it.path}".lowercase(), words) } }
     val recent = remember(found, last) {
         val byKey = found.associateBy { folderKey(it.volume, it.path) }
-        last.lines().mapNotNull(byKey::get)
+        last.lines().distinct().mapNotNull(byKey::get)
     }
     val others = remember(found, recent) { found - recent.toSet() }
     // Two with the same name can only be told apart by where they are

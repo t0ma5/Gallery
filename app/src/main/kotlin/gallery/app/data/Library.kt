@@ -67,6 +67,8 @@ class Library(private val context: Context, private val scope: CoroutineScope, p
     // Each time the app comes to the front: access may have changed in the settings
     fun refresh() {
         seesAll = Environment.isExternalStorageManager()
+        // Nobody allowed it, so it must not begin some day later by itself
+        if (!seesAll && settings.noMedia) settings.noMedia = false
         access = if (seesAll) Access.ALL else readAccess()
         if (access == Access.NONE) {
             photos = null
@@ -83,6 +85,8 @@ class Library(private val context: Context, private val scope: CoroutineScope, p
             }
             context.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer)
             context.contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer)
+            // For folders with a .nomedia file
+            context.contentResolver.registerContentObserver(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
             scope.launch {
                 for (change in changes) {
                     read()

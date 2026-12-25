@@ -54,8 +54,8 @@ data class Edit(
 
     fun turned() = copy(turns = (turns + 1) % 4, crop = Crop(1 - crop.bottom, crop.left, 1 - crop.top, crop.right))
 
-    // What is seen gets mirrored, also when it was turned before
-    fun mirrored() = copy(isMirrored = !isMirrored, turns = (4 - turns) % 4, angle = -angle, crop = crop.copy(left = 1 - crop.right, right = 1 - crop.left))
+    // What is seen gets mirrored, also when it was turned before. 0 - angle: a minus zero would count as a change.
+    fun mirrored() = copy(isMirrored = !isMirrored, turns = (4 - turns) % 4, angle = 0f - angle, crop = crop.copy(left = 1 - crop.right, right = 1 - crop.left))
 }
 
 const val TEXT_SIZE = 100f

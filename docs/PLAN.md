@@ -6,7 +6,8 @@ No internet permission, no Google Play services, no ads, no tracking.
 
 A step is done when its tests are green on GitHub.
 
-**25 December 2026:** all seven steps are written and their tests are green. Nothing has been tried on a real phone yet.
+**25 December 2026:** all seven steps are written and their tests are green. Later that day: folder tools, `.nomedia` folders,
+straightening, first release. Nothing has been tried on a real phone yet.
 
 ## Steps
 
@@ -39,7 +40,7 @@ A step is done when its tests are green on GitHub.
 | Video trim, save a frame | 7 | |
 | Tags | 7 | Kept in the app |
 | JPEG optimize | 7 | mozjpeg |
-| Copy text from a photo (OCR) | 7 | About 20 MB |
+| Copy text from a photo (OCR) | left out | It was two thirds of the APK |
 | 360° panoramas | 7 | |
 | Widget, launcher shortcuts | 7 | |
 | Stacks (RAW+JPEG, bursts), folder tree | later | |
@@ -49,7 +50,8 @@ A step is done when its tests are green on GitHub.
 - **Android 11 and up.** Its bin and its favorites replace the private ones, where Tomato Gallery had many of its bugs.
 - **Access to all files** is asked for once and optional (owner, 25 December 2026). With it photos can be moved to any folder but
   the private ones of other apps, and Android no longer asks before each change; the app itself still asks before something
-  is deleted for good. The app goes on showing what Android's media index knows: folders with a `.nomedia` file are not in it.
+  is deleted for good. Folders with a `.nomedia` file can be shown then, off by default. They are only in the folders, not
+  among all photos. Android doesn't know the length of videos in them, so these can't be cut.
   Google Play allows this access only to few kinds of apps, so a release there would need a version without it.
 - **Folders are tiles** without space between them, 2 to 5 in a row by pinching, or a list. Name, number of files and size are
   inside the picture, and each can be turned off. A photo can be chosen as the cover, otherwise it is the newest one. Pinned ones come first, also when choosing where to move to.
@@ -69,7 +71,11 @@ A step is done when its tests are green on GitHub.
 - **Tags** belong to the place and name of a file. They go along when this app moves or renames it, not when another app does.
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
-- **Text in photos** runs in a process of its own, as in Tomato Gallery, and ends a minute later.
+- **Whole folders** are renamed and moved at once with access to all files, with everything in them. Without it only the photos
+  and videos move, one after the other; other files stay in the old folder, and a folder of that name that this app can't see is
+  joined. The folders Android makes itself and those below `Android/` can't be changed. An empty folder isn't shown, so a new
+  one is made while moving or copying photos.
+- **Straightening** goes up to 15 degrees and enlarges the photo until no corner is empty. The saved photo is that much smaller.
 
 ## Only a real phone can show
 
@@ -77,7 +83,7 @@ The tests run without a phone, with drawn photos and a stand-in for Android's me
 
 - The large photo in the viewer, its zoom, and HEIC, AVIF, JPEG XL, Ultra HDR and animated pictures
 - Playing and cutting videos, motion photos, 360° photos
-- Android's own questions before a change, access to all files, SD cards, app lock, text in photos, smaller JPEGs, print, widget
+- Android's own questions before a change, access to all files, SD cards, app lock, smaller JPEGs, print, widget
 - Speed and battery
 
 ## Left out or not finished

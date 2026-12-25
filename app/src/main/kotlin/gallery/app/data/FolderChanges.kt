@@ -44,6 +44,9 @@ fun parentsFor(folders: List<String>, isVideo: Boolean, seesAll: Boolean): List<
 fun directoryOf(context: Context, volume: String): File? =
     context.getSystemService(StorageManager::class.java).storageVolumes.find { it.mediaStoreVolumeName == volume }?.directory
 
+// An empty folder stays behind when its last photo is moved out. It is no reason to refuse its name.
+fun isFree(directory: File): Boolean = !directory.exists() || directory.isDirectory && directory.list()?.isEmpty() == true && directory.delete()
+
 // The whole folder at once, with everything in it. Android's media index goes along, so the photos stay the same ones.
 fun renameDirectory(from: File, to: File): Boolean {
     if (!from.isDirectory) return false

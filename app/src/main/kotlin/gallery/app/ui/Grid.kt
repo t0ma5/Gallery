@@ -166,7 +166,8 @@ private fun Tile(photo: Photo, side: Int, isSelected: Boolean?, onSelect: () -> 
         AsyncImage(remember(photo.uri, photo.modified, side) { photo.thumb(side) }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (photo.isVideo) {
             Text(
-                clockTime(photo.duration),
+                // Android doesn't look at the length in folders with a .nomedia file
+                if (photo.duration > 0) clockTime(photo.duration) else "▶",
                 Modifier.align(Alignment.BottomEnd).background(Color(0x99111111)).padding(horizontal = 4.dp, vertical = 1.dp),
                 Color(0xFFE6E6E6),
                 style = MaterialTheme.typography.labelSmall,

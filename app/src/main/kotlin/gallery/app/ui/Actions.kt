@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -73,8 +74,10 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 // How many folders are remembered that photos went to
 private const val MOST_LAST = 3
@@ -191,19 +194,18 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         val old = folderKey(folder.volume, folder.path)
         val new = folderKey(folder.volume, "$parent$name/")
         // First of all, or a hidden folder would be seen for a moment under its new name
-        val hidden = settings.hidden
-        settings.hidden = hidden + withFolderMoved(hidden, old, new)
+        val added = withFolderMoved(settings.hidden, old, new) - settings.hidden
+        settings.hidden += added
         val result = changes.moveFolder(folder, parent, name)
         when (result) {
             FolderResult.DONE -> {
-                settings.hidden = withFolderMoved(hidden, old, new)
                 settings.pinned = withFolderMoved(settings.pinned, old, new)
                 settings.covers = coversWithFolderMoved(settings.covers, old, new)
-                settings.lastPlaces = settings.lastPlaces.lines().joinToString("\n") { if (it.startsWith(old)) new + it.removePrefix(old) else it }
+                settings.lastPlaces = settings.lastPlaces.lines().map { if (it.startsWith(old)) new + it.removePrefix(old) else it }.distinct().joinToString("\n")
             }
             // Some are here and some are there: both stay hidden
             FolderResult.PARTLY -> Unit
-            else -> settings.hidden = hidden
+            else -> settings.hidden -= added
         }
         when (result) {
             FolderResult.DONE -> messages.show(done)
@@ -211,6 +213,15 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
             FolderResult.EXISTS -> messages.show(text(R.string.folder_exists))
             FolderResult.FAILED -> messages.show(text(R.string.folder_not_changed))
             FolderResult.REFUSED -> Unit
+        }
+        if (result == FolderResult.DONE && added.isNotEmpty()) {
+            fun isInOld(photo: Photo) = folderKey(photo.volume, photo.path).startsWith(old)
+            // Until Android's list was read again the photos are still known under the old name, and must not be seen
+            val isRead = withTimeoutOrNull(60_000) { snapshotFlow { app.library.allPhotos.none(::isInOld) }.first { it } }
+            // What is in the bin may come back to the old folder
+            if (isRead != null && app.library.bin.none(::isInOld)) {
+                settings.hidden = withFolderMoved(settings.hidden, old, new)
+            }
         }
     }
 

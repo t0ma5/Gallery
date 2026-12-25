@@ -2,6 +2,7 @@ package gallery.app
 
 import android.graphics.BitmapFactory
 import android.provider.MediaStore.MediaColumns
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -15,8 +16,11 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
 import gallery.app.data.Place
+import gallery.app.data.isHidden
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -148,6 +152,29 @@ class ChangesTest : ScreenTest() {
         waitFor(5_000) { app.settings.pinned == setOf("external_primary:Pictures/Shots/") }
         rule.waitForIdle()
         assertEquals(setOf("Lake"), app.tags.of(app.library.photos!!.first { it.id == photo.id }))
+        // A hidden folder stays hidden all the way
+        rule.runOnUiThread { app.settings.hidden = setOf("external_primary:Pictures/Shots/") }
+        var wasSeen = false
+        rule.runOnUiThread {
+            app.scope.launch {
+                snapshotFlow { app.library.photos.orEmpty().any { it.folder in setOf("Shots", "Secret") && !isHidden(it, app.settings.hidden) } }.collect { wasSeen = wasSeen || it }
+            }
+        }
+        menu("Hidden folders")
+        hold("Shots", "Rename folder")
+        rule.onNode(hasSetTextAction()).performTextReplacement("Secret")
+        rule.onNodeWithText("RENAME").performClick()
+        waitFor(5_000) { app.settings.hidden == setOf("external_primary:Pictures/Secret/") }
+        assertFalse(wasSeen)
+        rule.waitForIdle()
+        hold("Secret", "Rename folder")
+        rule.onNode(hasSetTextAction()).performTextReplacement("Shots")
+        rule.onNodeWithText("RENAME").performClick()
+        waitFor(5_000) { app.settings.hidden == setOf("external_primary:Pictures/Shots/") }
+        assertFalse(wasSeen)
+        rule.runOnUiThread { app.settings.hidden = emptySet() }
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("FOLDERS").performClick()
         hold("Shots", "Move folder")
         picture("move-folder")
         rule.onNodeWithText("DCIM/Camera").performClick()

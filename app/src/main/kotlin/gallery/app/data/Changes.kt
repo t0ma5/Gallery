@@ -96,6 +96,8 @@ class Changes(private val context: Context, private val library: Library, privat
         val done = directly(photos, { mark(it, MediaColumns.IS_TRASHED, true) }) { MediaStore.createTrashRequest(resolver, it, true) }
         val ids = done.map { it.id }.toSet()
         library.replace { photo -> photo.takeIf { it.id !in ids } }
+        // Android reports no changes in folders with a .nomedia file
+        library.refresh()
         return done
     }
 
@@ -157,7 +159,7 @@ class Changes(private val context: Context, private val library: Library, privat
         val root = if (seesAll) directoryOf(context, folder.volume) else null
         val isTaken = !isSame && (
             all.any { it.volume == folder.volume && it.path.startsWith(new, ignoreCase = true) } ||
-                root != null && withContext(Dispatchers.IO) { File(root, new).exists() }
+                root != null && withContext(Dispatchers.IO) { !isFree(File(root, new)) }
             )
         if (isTaken) return FolderResult.EXISTS
         fun isInside(photo: Photo) = photo.volume == folder.volume && photo.path.startsWith(old)
@@ -170,6 +172,8 @@ class Changes(private val context: Context, private val library: Library, privat
         }
         // Android can't tell two names apart that differ only in capitals when it moves one photo after the other
         if (isSame) return FolderResult.FAILED
+        // The .nomedia file would stay behind, and every gallery would show them
+        if (inside.any { it.isNoMedia }) return FolderResult.FAILED
         val count = edit(inside) { photo ->
             val path = new + photo.path.removePrefix(old)
             val isMoved = resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null) > 0
