@@ -2,8 +2,10 @@
 
 A flat, dark photo gallery for Android 11 and up. No internet permission, no Google Play services, no ads, no tracking.
 
-In development, there is no release yet. Test builds are on the [Actions](https://github.com/t0ma5/Gallery/actions) page:
-open the newest green run and download `Gallery_0.1.<number>` (you have to be signed in to GitHub). They are for phones with arm64.
+**[Download the newest release](https://github.com/t0ma5/Gallery/releases/latest)**, about 10 MB, for phones with arm64.
+
+This is an early version. Its tests run without a phone, so keep a copy of photos that matter to you.
+Builds between releases are on the [Actions](https://github.com/t0ma5/Gallery/actions) page, for those signed in to GitHub.
 
 ## How it looks
 
@@ -19,7 +21,7 @@ The real app with drawn photos. The tests make these pictures.
   <tr>
     <td align="center"><img src="docs/pictures/editor-colors.png" width="200" alt="Editor: colors"><br><sub>Editor: colors</sub></td>
     <td align="center"><img src="docs/pictures/editor-filters.png" width="200" alt="Editor: filters"><br><sub>Editor: filters</sub></td>
-    <td align="center"><img src="docs/pictures/editor-crop.png" width="200" alt="Editor: crop"><br><sub>Editor: crop</sub></td>
+    <td align="center"><img src="docs/pictures/editor-crop.png" width="200" alt="Editor: crop and straighten"><br><sub>Editor: crop and straighten</sub></td>
     <td align="center"><img src="docs/pictures/collage.png" width="200" alt="Collage"><br><sub>Collage</sub></td>
   </tr>
   <tr>
@@ -34,10 +36,14 @@ The real app with drawn photos. The tests make these pictures.
 
 - **Look**: all photos by day, folders as tiles or a list, with pinned ones first and a cover of your choice, favorites, videos, search, sorting, 2 to 8 columns by pinching, fast scrolling, dark and light.
 - **Formats**: JPEG, PNG, WebP, GIF, HEIC, AVIF (from Android 12), JPEG XL, Ultra HDR, motion photos, 360° photos, videos.
-- **Change**: move and copy to any folder (with access to all files, which is optional), rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too.
-- **Edit**: crop, turn, mirror, resize, colors, filters, drawing, text and emoji, with undo without limit.
+- **Change**: move and copy, rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too.
+- **Folders**: rename and move whole folders, new folders inside others, the last used ones first, only the favorites of a folder, folders with a `.nomedia` file.
+- **Edit**: crop, straighten, turn, mirror, resize, colors, filters, drawing, text and emoji, with undo without limit.
 - **Private**: app lock, hidden folders, sharing without location and camera, removing them from photos.
-- **More**: duplicates, collages, cutting videos, saving a picture of a video, text in photos, smaller JPEGs, slideshow, print, widget, shortcuts.
+- **More**: duplicates, collages, cutting videos, saving a picture of a video, smaller JPEGs, slideshow, print, widget, shortcuts.
+
+Access to all files is optional. With it photos go to any folder and Android doesn't ask before each change. Without it they
+go to DCIM and Pictures only.
 
 The plan, the choices behind it and what is missing are in [docs/PLAN.md](docs/PLAN.md).
 
@@ -50,4 +56,3 @@ The plan, the choices behind it and what is missing are in [docs/PLAN.md](docs/P
 - [jpegoptim](https://github.com/tjko/jpegoptim), GPL-3.0, and [mozjpeg](https://github.com/mozilla/mozjpeg), [BSD style](app/src/main/cpp/mozjpeg-LICENSE.md)
 - The 360° view from [ReFra](https://github.com/IacobIonut01/ReFra), Apache-2.0
 - The filters of [AndroidPhotoFilters](https://github.com/zomato/AndroidPhotoFilters), Apache-2.0
-- Text recognition with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), Apache-2.0
