@@ -92,11 +92,11 @@ suspend fun saveEdit(context: Context, changes: Changes, photo: Photo, edit: Edi
 private suspend fun saveTurned(changes: Changes, photo: Photo, edit: Edit, isCopy: Boolean): SaveResult {
     val turn = { exif: ExifInterface -> exif.turn(edit.turns * 90, edit.isMirrored) }
     if (!isCopy) {
-        return resultOf(changes.edit(listOf(photo)) { changes.changeExif(it.uri, turn) })
+        return resultOf(changes.edit(listOf(photo)) { changes.changeExif(it.uri, change = turn) })
     }
     val isDone = withContext(Dispatchers.IO) {
         val copy = changes.copyOne(photo, placeBeside(photo, changes.seesAll), newName(photo, "edited", photo.name.substringAfterLast('.', "jpg")))
-        copy != null && changes.changeExif(copy, turn)
+        copy != null && changes.changeExif(copy, change = turn)
     }
     changes.refresh()
     return if (isDone) SaveResult.SAVED else SaveResult.FAILED
