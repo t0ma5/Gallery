@@ -14,6 +14,7 @@ import gallery.app.data.ThumbFetcher
 import gallery.app.data.ThumbKeyer
 import gallery.app.data.WholePictureFetcher
 import gallery.app.data.WholePictureKeyer
+import gallery.app.data.removeLeftovers
 import gallery.app.data.removeOldCopies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,8 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         lock = AppLock(this, settings)
         registerActivityLifecycleCallbacks(lock)
         scope.launch(Dispatchers.IO) { removeOldCopies(this@GalleryApp) }
+        // At once, before anything can be saved
+        removeLeftovers(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)

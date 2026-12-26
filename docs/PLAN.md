@@ -59,8 +59,9 @@ straightening, first release. Nothing has been tried on a real phone yet.
   folders, duplicates. What is done with a photo or a folder stays in their menus.
 - **No look for updates by the app itself**: that needs the internet permission. "Check for updates" opens the newest release in the browser.
 - **Blocks** are nearly as wide as the finger's line and never smaller than a 32nd of the photo, as small ones could be turned
-  back into the text under them. They are part of the saved photo; a copy leaves the original as it was.
-- **The backup** is a file that isn't encrypted. Loading adds: tags and hidden folders that are there stay. The app lock isn't in it.
+  back into the text under them. They cover the photo, not lines and text put on it. They are part of the saved photo; a copy leaves the original as it was.
+- **The backup** is a file that isn't encrypted. Loading adds: tags and hidden folders that are there stay. The app lock isn't in it, and a file never
+  turns off "Always share without details".
 - **Licence AGPL-3.0** (owner, 25 December 2026). The reused code of Tomato Gallery stays GPL-3.0, which allows being combined with it.
 - **Compose, one activity**, no database for photos: Android's index is the source, read again when it changes.
 - **Coil** loads pictures, **Telephoto** zooms them in tiles, **Media3** plays videos. Grid pictures come from Android's own thumbnails.

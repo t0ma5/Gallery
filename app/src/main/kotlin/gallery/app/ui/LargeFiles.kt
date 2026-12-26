@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import gallery.app.GalleryApp
 import gallery.app.R
+import gallery.app.data.Access
 import gallery.app.data.Photo
 import gallery.app.data.isHidden
 import gallery.app.data.sizeName
@@ -52,21 +53,23 @@ fun largest(photos: List<Photo>, hidden: Set<String>): List<Photo> =
 
 @Composable
 fun LargeFilesScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
-    val all = app.library.photos
+    if (app.library.access == Access.NONE) {
+        LaunchedEffect(Unit) { onClose() }
+        return
+    }
+    // Not read yet, after Android ended the app
+    val all = app.library.photos ?: return
     val hidden = app.settings.hidden
-    val photos = remember(all, hidden) { largest(all.orEmpty(), hidden) }
+    val photos = remember(all, hidden) { largest(all, hidden) }
     // For the bin
-    var chosen by remember { mutableStateOf(emptySet<Long>()) }
+    var chosen by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(emptySet()) }
     val toDelete = photos.filter { it.id in chosen }
     val list = rememberLazyListState()
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     Box(Modifier.fillMaxSize().quietIf(openId != null)) {
         ToolScreen(stringResource(R.string.large_files), onClose, {
             if (toDelete.isNotEmpty()) {
-                IconAction(R.drawable.ic_delete, stringResource(R.string.delete), {
-                    chosen = emptySet()
-                    actions.toBin(toDelete)
-                })
+                IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { actions.toBin(toDelete) })
             }
         }) {
             if (photos.isEmpty()) {

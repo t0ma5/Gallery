@@ -99,12 +99,12 @@
     <string name="repeat_videos">Repeat videos</string>
     <string name="repeat_note">A video begins again at its end</string>
     <string name="clean_share">Always share without details</string>
-    <string name="clean_share_note">Share makes a copy without place, camera and date, also of videos. GIFs and some videos are left out.</string>
+    <string name="clean_share_note">The share button makes a copy without place, camera and date. Moving pictures and some videos are left out, and some photos become JPEG. Not when another app picks a photo here.</string>
     <string name="backup">Backup</string>
     <string name="save_backup">Save tags and settings</string>
     <string name="save_backup_note">To a file, also the hidden and pinned folders. Not the photos. Everyone who has the file can read it.</string>
     <string name="load_backup">Load tags and settings</string>
-    <string name="load_backup_note">Tags belong to a photo by its folder and name, so copy the photos first</string>
+    <string name="load_backup_note">Copy the photos to the same folders first, as tags and covers go by folder and name</string>
     <string name="no_backup">This is not a backup of Gallery</string>
     <plurals name="backup_loaded">
         <item quantity="one">Loaded, with tags for %,d photo</item>
@@ -194,7 +194,7 @@
     <string name="saturation">Saturation</string>
     <string name="warmth">Warmth</string>
     <string name="blocks">Hide with blocks</string>
-    <string name="blocks_hint">Swipe over it, zoom with two fingers</string>
+    <string name="blocks_hint">Swipe over the photo, zoom with two fingers</string>
     <string name="zoom_hint">Zoom with two fingers</string>
     <string name="whole_photo">%1$s · Show the whole photo</string>
     <string name="thickness">Thickness</string>

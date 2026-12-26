@@ -10,6 +10,11 @@ import org.json.JSONObject
 private const val APP = "gallery.app"
 private const val VERSION = 1
 
+// All of it is read at each start and stays in memory, so a broken file must not fill the app
+private const val MOST_FOLDERS = 5_000
+private const val MOST_TAGGED = 100_000
+private const val MOST_TAGS = 100
+
 // Everything in it was looked at, and what makes no sense was left out
 class Backup(
     val numbers: Map<String, Int>,
@@ -55,7 +60,7 @@ fun readBackup(text: String): Backup {
     }
     fun words(list: JSONArray?) = (0 until (list?.length() ?: 0)).mapNotNullTo(HashSet()) { list!!.opt(it) as? String }
     // As in folderKey. Anything shorter could hide every photo.
-    fun folders(name: String) = words(file.optJSONArray(name)).filterTo(HashSet()) { ':' in it && it.endsWith('/') }
+    fun folders(name: String) = words(file.optJSONArray(name)).filter { ':' in it && it.endsWith('/') }.take(MOST_FOLDERS).toSet()
     val covers = file.optJSONObject("covers") ?: JSONObject()
     val tags = file.optJSONObject("tags") ?: JSONObject()
     return Backup(
@@ -64,14 +69,18 @@ fun readBackup(text: String): Backup {
         Sort.entries.find { it.name == file.optString("sort") },
         folders("hidden"),
         folders("pinned"),
-        covers.keys().asSequence().mapNotNull { folder -> (covers.opt(folder) as? String)?.let { folder to it } }.toMap(),
-        tags.keys().asSequence().filter { ':' in it }.associateWith { photo -> words(tags.optJSONArray(photo)).flatMapTo(HashSet(), ::tagsIn) }.filterValues { it.isNotEmpty() },
+        covers.keys().asSequence().mapNotNull { folder -> (covers.opt(folder) as? String)?.let { folder to it } }.take(MOST_FOLDERS).toMap(),
+        tags.keys().asSequence().filter { ':' in it }.take(MOST_TAGGED)
+            .associateWith { photo -> words(tags.optJSONArray(photo)).flatMap(::tagsIn).take(MOST_TAGS).toSet() }.filterValues { it.isNotEmpty() },
     )
 }
 
 // What is there stays: tags are added, and a folder that is hidden now stays hidden
 fun Backup.load(settings: Settings, tagsNow: Tags, photos: List<Photo>, seesAll: Boolean) {
+    val sharedClean = settings.cleanShare
     for ((name, setting) in switchesOf(settings)) switches[name]?.let(setting::set)
+    // Nobody would notice that photos are shared with their place again
+    settings.cleanShare = settings.cleanShare || sharedClean
     settings.noMedia = settings.noMedia && seesAll
     numbers["columns"]?.let { settings.columns = it.coerceIn(MIN_COLUMNS, MAX_COLUMNS) }
     numbers["folderColumns"]?.let { settings.folderColumns = it.coerceIn(MIN_COLUMNS, MAX_FOLDER_COLUMNS) }

@@ -138,9 +138,13 @@ private fun mosaicOf(bitmap: Bitmap, across: Int, down: Int): Bitmap {
     var small = bitmap
     // By halves, as making it small at once would only look at a few pixels of each block
     while (small.width >= across * 2 && small.height >= down * 2) {
-        small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+        val half = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+        if (small !== bitmap) small.recycle()
+        small = half
     }
-    return Bitmap.createScaledBitmap(small, across, down, true)
+    val mosaic = Bitmap.createScaledBitmap(small, across, down, true)
+    if (small !== bitmap && small !== mosaic) small.recycle()
+    return mosaic
 }
 
 class Painter(val typeface: Typeface?) {
@@ -158,8 +162,8 @@ class Painter(val typeface: Typeface?) {
 
     private val cover = Paint(line)
 
-    // Of one photo, by the number of blocks across
-    private val mosaics = HashMap<Int, Bitmap>()
+    // Of one photo, by the number of blocks across and down
+    private val mosaics = HashMap<Pair<Int, Int>, Bitmap>()
     private var mosaicsOf: Bitmap? = null
 
     private fun drawBlocks(canvas: Canvas, bitmap: Bitmap, stroke: Stroke, width: Int, height: Int) {
@@ -170,7 +174,7 @@ class Painter(val typeface: Typeface?) {
         val block = blockSize(width, height, stroke.width)
         val across = ceil(width / block).toInt().coerceAtLeast(1)
         val down = ceil(height / block).toInt().coerceAtLeast(1)
-        val mosaic = mosaics.getOrPut(across) { mosaicOf(bitmap, across, down) }
+        val mosaic = mosaics.getOrPut(across to down) { mosaicOf(bitmap, across, down) }
         cover.shader = BitmapShader(mosaic, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(width.toFloat() / mosaic.width, height.toFloat() / mosaic.height) })
         }

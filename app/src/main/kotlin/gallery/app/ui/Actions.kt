@@ -97,7 +97,7 @@ private const val MOST_LAST = 3
 // Long enough to read and tap, short enough not to be in the way
 private const val UNDO_TIME = 5_000
 
-private const val MOST_BACKUP = 20_000_000
+private const val MOST_BACKUP = 10_000_000
 
 // Short messages at the bottom; a new one replaces the one before
 class Messages(private val scope: CoroutineScope, private val host: SnackbarHostState, private val undoLabel: String, private val accessibility: AccessibilityManager) {
@@ -282,7 +282,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     // Without place, camera and date. What can't be cleaned is left out rather than shared as it is.
     fun shareClean(photos: List<Photo>) = work {
-        if (isSharing || photos.any { it.canCleanVideo() }) {
+        if (isSharing || photos.size > 5 || photos.any { it.canCleanVideo() }) {
             messages.show(text(R.string.preparing))
         }
         // Tapped again while a long video is still being copied
@@ -419,6 +419,13 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
                 Log.w("Gallery", "Not loaded", e)
                 null
             } catch (e: RuntimeException) {
+                Log.w("Gallery", "Not loaded", e)
+                null
+            } catch (e: StackOverflowError) {
+                // Thousands of brackets in each other
+                Log.w("Gallery", "Not loaded", e)
+                null
+            } catch (e: OutOfMemoryError) {
                 Log.w("Gallery", "Not loaded", e)
                 null
             }

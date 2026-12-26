@@ -57,10 +57,13 @@ fun removeOldCopies(context: Context) {
     File(context.cacheDir, "share").listFiles()?.filter { it.lastModified() < before }?.forEach { it.deleteRecursively() }
 }
 
+// Another app gives any name to its files, also one that leads out of the folder
+private fun safeName(name: String, instead: String) = name.substringAfterLast('/').trimStart('.').filter { it >= ' ' }.ifEmpty { instead }
+
 private fun cleanVideoCopy(context: Context, video: Photo, folder: File): File {
     folder.mkdirs()
     if (folder.usableSpace < video.size + 100_000_000) throw IOException("No room for a copy")
-    val file = File(folder, video.name.ifEmpty { "video" })
+    val file = File(folder, safeName(video.name, "video"))
     var isDone = false
     try {
         (context.contentResolver.openInputStream(video.uri) ?: throw IOException("Can't open ${video.uri}")).use { input -> file.outputStream().use { input.copyTo(it, 1 shl 20) } }
@@ -72,14 +75,19 @@ private fun cleanVideoCopy(context: Context, video: Photo, folder: File): File {
     return file
 }
 
-// A copy for sharing. Null for GIFs and other videos than MP4, MOV and 3GP, which this can't clean:
+// What a crash left behind while a file was replaced: the photo as it was before
+fun removeLeftovers(context: Context) {
+    for (name in listOf("edit", "clean")) File(context.cacheDir, name).deleteRecursively()
+}
+
+// A copy for sharing. Null for moving pictures and other videos than MP4, MOV and 3GP, which this can't clean:
 // better not shared than shared with the place in it.
 fun cleanCopy(context: Context, photo: Photo, folder: File): File? {
     if (photo.isVideo && !photo.canCleanVideo() || photo.mime == "image/gif") {
         return null
     }
     // The name may tell the date too, but people look for their photos by it
-    val base = photo.name.substringBeforeLast('.').ifEmpty { "photo" }
+    val base = safeName(photo.name.substringBeforeLast('.'), "photo")
     folder.mkdirs()
     return try {
         if (photo.isVideo) {
@@ -88,8 +96,12 @@ fun cleanCopy(context: Context, photo: Photo, folder: File): File? {
             strippedJpeg(context.readBytes(photo.uri), File(folder, "$base.jpg"))
         } else {
             // Drawn anew, so nothing else can be in it
-            val mime = if (photo.mime == "image/png") "image/png" else "image/jpeg"
-            val bitmap = readSource(context, photo.uri, photo.mime).bitmap
+            val source = readSource(context, photo.uri, photo.mime)
+            // Only its first picture would be left
+            if (source.isAnimated) return null
+            val bitmap = source.bitmap
+            // JPEG would make the transparent parts black. The JPEG XL reader says that of every photo, and as PNG those would be huge.
+            val mime = if (photo.mime == "image/png" || bitmap.hasAlpha() && photo.mime != "image/jxl") "image/png" else "image/jpeg"
             File(folder, if (mime == "image/png") "$base.png" else "$base.jpg").apply { outputStream().use { compress(bitmap, mime, it) } }
         }
     } catch (e: IOException) {

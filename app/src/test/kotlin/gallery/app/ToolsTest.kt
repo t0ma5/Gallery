@@ -99,12 +99,17 @@ class ToolsTest : ScreenTest() {
         assertEquals(6, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
         assertFalse("Secret" in String(clean.readBytes(), Charsets.ISO_8859_1))
         assertNotNull(cleanCopy(app, app.library.photos!!.first { it.mime == "image/png" }, folder))
+        // A name from another app stays in the folder
+        for (name in listOf("../../evil.jpg", "../..", "..", "")) {
+            assertEquals(folder.canonicalFile, cleanCopy(app, photo.copy(name = name), folder)!!.canonicalFile.parentFile)
+        }
         // The stand-in has a photo in it, which is no video
         val video = app.library.photos!!.first { it.isVideo }
         assertNull(cleanCopy(app, video, folder))
         media.file(video.id).writeBytes(Videos.make())
         val cleanVideo = cleanCopy(app, video, folder)!!
         assertEquals("VID_1.mp4", cleanVideo.name)
+        assertEquals(folder.canonicalFile, cleanCopy(app, video.copy(name = "../../shared_prefs/settings.xml"), folder)!!.canonicalFile.parentFile)
         assertFalse("60.1" in String(cleanVideo.readBytes(), Charsets.ISO_8859_1))
         assertTrue("60.1" in String(media.file(video.id).readBytes(), Charsets.ISO_8859_1))
         assertEquals("<a  b=\"1\"/>", withoutGps("<a exif:GPSLatitude=\"60,1N\"  b=\"1\"/><exif:GPSLongitude>24</exif:GPSLongitude>"))
@@ -178,7 +183,7 @@ class ToolsTest : ScreenTest() {
         }
         @Suppress("DEPRECATION")
         val inside = sent!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
-        assertEquals("gallery.app.files", inside!!.authority)
+        assertEquals("${app.packageName}.files", inside!!.authority)
         // The other way is in the menu then
         menu("Share with details")
         @Suppress("DEPRECATION")
@@ -216,6 +221,12 @@ class ToolsTest : ScreenTest() {
         assertEquals(setOf("${photo.id} $key"), app.settings.covers)
         assertEquals(6, app.settings.columns)
         assertFalse(app.settings.lock)
+        // Sharing without details is never turned off by a file
+        rule.runOnUiThread {
+            app.settings.cleanShare = true
+            readBackup(text).load(app.settings, app.tags, app.library.photos!!, seesAll = false)
+        }
+        assertTrue(app.settings.cleanShare)
         // Nothing that could hide everything, and no files of others
         assertTrue(readBackup("{\"app\":\"gallery.app\",\"version\":1,\"hidden\":[\"\",\"x\",5]}").hidden.isEmpty())
         for (other in listOf("", "[1]", "{}", "{\"app\":\"gallery.app\",\"version\":99}")) assertThrows(IOException::class.java) { readBackup(other) }

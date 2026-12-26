@@ -169,7 +169,7 @@ private fun Outside(app: GalleryApp, single: Photo, actions: PhotoActions, onClo
     Viewer(photos, start, app.settings, actions, isOurs = folder != null, {}, onClose)
 }
 
-private val IdsSaver = listSaver<Set<Long>, Long>({ it.toList() }, { it.toSet() })
+val IdsSaver = listSaver<Set<Long>, Long>({ it.toList() }, { it.toSet() })
 
 @Composable
 private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked: (List<Photo>) -> Unit, begin: Start?, onBegun: () -> Unit) {
