@@ -50,13 +50,13 @@ class ToolsTest : ScreenTest() {
         assertEquals(1, groups.size)
         assertEquals(listOf(9L, 1L, 2L), groups[0].map { it.id })
         menu("Duplicates")
-        waitFor(20_000) { rule.onAllNodesWithText("KEEP").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(2, rule.onAllNodesWithText("TO THE BIN").fetchSemanticsNodes().size)
+        waitFor(20_000) { rule.onAllNodesWithText("Keep").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, rule.onAllNodesWithText("To the bin").fetchSemanticsNodes().size)
         picture("duplicates")
         rule.onNodeWithContentDescription("Delete").performClick()
         waitFor(5_000) { app.library.photos?.size == 19 }
         rule.waitForIdle()
-        rule.onNodeWithText("NO DUPLICATES").assertIsDisplayed()
+        rule.onNodeWithText("No duplicates").assertIsDisplayed()
     }
 
     @Test
@@ -65,9 +65,9 @@ class ToolsTest : ScreenTest() {
         longPress("Photo, IMG_5.jpg")
         menu("Tags")
         rule.onNodeWithContentDescription("New tag, commas make several").performTextInput("Lake, Summer 24")
-        rule.onNodeWithText("ADD").performClick()
+        button("Add").performClick()
         picture("tags")
-        rule.onNodeWithText("DONE").performClick()
+        button("Done").performClick()
         rule.onNodeWithContentDescription("Cancel").performClick()
         val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
         assertEquals(setOf("Lake", "Summer 24"), app.tags.of(photo))
@@ -255,9 +255,9 @@ class ToolsTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, IMG_4.jpg").performClick()
         rule.onNodeWithContentDescription("Photo, IMG_3.jpg").performClick()
         menu("Collage")
-        waitFor(20_000) { rule.onAllNodesWithText("SAVE").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(20_000) { rule.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty() }
         picture("collage")
-        rule.onNodeWithText("SAVE").performClick()
+        button("Save").performClick()
         waitFor(20_000) { app.library.photos?.size == 22 }
         assertEquals("Pictures/Collages/", media.rows.last()[MediaColumns.RELATIVE_PATH])
     }
@@ -296,7 +296,7 @@ class ToolsTest : ScreenTest() {
         }
         file.appendBytes(video)
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
-        waitFor(5_000) { rule.onAllNodesWithText("PLAY MOTION PHOTO").fetchSemanticsNodes().isNotEmpty() }
+        waitFor(5_000) { rule.onAllNodesWithText("Play motion photo").fetchSemanticsNodes().isNotEmpty() }
         picture("motion")
         menu("Save the motion video")
         waitFor(5_000) { app.library.photos?.size == 22 }

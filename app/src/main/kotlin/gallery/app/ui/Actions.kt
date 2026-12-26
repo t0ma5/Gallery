@@ -528,6 +528,7 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
                 actions.deleteForever(ask.photos)
                 close()
             },
+            danger = true,
         )
         is Ask.RenameFolder -> RenameFolderBox(ask.folder, close) {
             actions.renameFolder(ask.folder, it)

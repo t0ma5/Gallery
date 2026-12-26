@@ -17,6 +17,7 @@ import android.provider.MediaStore.MediaColumns
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -105,6 +106,9 @@ abstract class ScreenTest {
         // Yes to every question of Android
         rule.runOnUiThread { app.changes.launch = { app.changes.answer(true) } }
     }
+
+    // A tab or a button. The title of a box may have the same words.
+    protected fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
     // substring: entries that are on have a dot behind their name
     protected fun menu(entry: String, substring: Boolean = false) {

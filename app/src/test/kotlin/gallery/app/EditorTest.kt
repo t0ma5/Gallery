@@ -47,8 +47,8 @@ class EditorTest : ScreenTest() {
         rule.onNodeWithContentDescription("Saturation").performTouchInput { click(centerLeft + Offset(20f, 0f)) }
         picture("editor-colors")
         rule.onNodeWithContentDescription("Filters").performClick()
-        waitFor(5_000) { rule.onAllNodesWithText("STRUCK").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("STRUCK").performClick()
+        waitFor(5_000) { rule.onAllNodesWithText("Struck").fetchSemanticsNodes().isNotEmpty() }
+        button("Struck").performClick()
         picture("editor-filters")
         rule.onNodeWithContentDescription("Draw").performClick()
         rule.onNodeWithContentDescription("Red").performClick()
@@ -56,10 +56,10 @@ class EditorTest : ScreenTest() {
         picture("editor-draw")
         rule.onNodeWithContentDescription("Text").performClick()
         rule.onNodeWithContentDescription("Your text").performTextInput("Hello")
-        rule.onAllNodesWithText("ADD").onLast().performClick()
+        rule.onAllNodesWithText("Add").onLast().performClick()
         picture("editor-text")
         rule.onNodeWithContentDescription("Emoji").performClick()
-        rule.onNodeWithText("ADD").performClick()
+        button("Add").performClick()
         picture("editor-emoji")
         rule.onNodeWithText("🔥").performClick()
         rule.onNodeWithContentDescription("Undo").performClick()
@@ -80,17 +80,17 @@ class EditorTest : ScreenTest() {
         rule.onNodeWithContentDescription("Edit").performClick()
         waitFor(5_000) { rule.onAllNodesWithText("1200 × 900").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Draw").performClick()
-        rule.onNodeWithText("ZOOM WITH TWO FINGERS").assertIsDisplayed()
+        rule.onNodeWithText("Zoom with two fingers").assertIsDisplayed()
         rule.onNodeWithContentDescription("Red").performClick()
         val canvas = rule.onAllNodesWithContentDescription("Photo, IMG_5.jpg").onLast()
         canvas.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(160f, 0f), center + Offset(40f, 0f), center + Offset(160f, 0f)) }
-        rule.onNodeWithText("SHOW THE WHOLE PHOTO", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Show the whole photo", substring = true).assertIsDisplayed()
         // The fingers drew nothing
         rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
         canvas.performTouchInput { swipe(center - Offset(100f, 0f), center + Offset(100f, 0f)) }
         picture("editor-zoom")
-        rule.onNodeWithText("SHOW THE WHOLE PHOTO", substring = true).performClick()
-        rule.onNodeWithText("ZOOM WITH TWO FINGERS").assertIsDisplayed()
+        rule.onNodeWithText("Show the whole photo", substring = true).performClick()
+        rule.onNodeWithText("Zoom with two fingers").assertIsDisplayed()
         picture("editor-zoomed-out")
         rule.onNodeWithContentDescription("Save").performClick()
         rule.onNodeWithText("Save a copy").performClick()

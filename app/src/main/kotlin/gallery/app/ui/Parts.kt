@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -46,15 +45,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,7 +84,8 @@ fun IconAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modif
 
 @Composable
 fun Caps(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium, color: Color = Color.Unspecified) =
-    Text(text.uppercase(), modifier, color, style = style)
+    // A screen reader gets the text as it was written: it may spell out capitals
+    Text(text.uppercase(), modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }, color, style = style)
 
 // A square button with a thin border; strong = the one that is meant to be pressed
 @Composable
@@ -194,7 +200,8 @@ fun Banner(data: SnackbarData) {
     }
 }
 
-class Action(val text: String, val strong: Boolean = false, val onClick: () -> Unit)
+// danger: something is lost for good
+class Action(val text: String, val strong: Boolean = false, val danger: Boolean = false, val onClick: () -> Unit)
 
 @Composable
 fun ActionBox(title: String, text: String?, onClose: () -> Unit, actions: List<Action>, scroll: Boolean = true, content: @Composable () -> Unit = {}) {
@@ -218,19 +225,19 @@ fun ActionBox(title: String, text: String?, onClose: () -> Unit, actions: List<A
             }
             content()
             FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), Arrangement.spacedBy(8.dp)) {
-                actions.forEach { LineButton(it.text, it.onClick, strong = it.strong) }
+                actions.forEach { LineButton(it.text, it.onClick, strong = it.strong, danger = it.danger) }
             }
         }
     }
 }
 
 @Composable
-fun Question(title: String, text: String?, action: String, onCancel: () -> Unit, onConfirm: () -> Unit, content: @Composable () -> Unit = {}) =
-    ActionBox(title, text, onCancel, listOf(Action(stringResource(R.string.cancel), onClick = onCancel), Action(action, strong = true, onClick = onConfirm)), content = content)
+fun Question(title: String, text: String?, action: String, onCancel: () -> Unit, onConfirm: () -> Unit, danger: Boolean = false, content: @Composable () -> Unit = {}) =
+    ActionBox(title, text, onCancel, listOf(Action(stringResource(R.string.cancel), onClick = onCancel), Action(action, strong = true, danger = danger, onClick = onConfirm)), content = content)
 
 @Composable
 fun TopRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().height(60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+    Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 }
 
 // A row of words in capitals, one of them chosen
@@ -243,7 +250,11 @@ fun <T> Tabs(tabs: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
                 Modifier.selectable(tab == chosen, role = Role.Tab) { onChoose(tab) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
                 Alignment.Center,
             ) {
-                Caps(name, color = if (tab == chosen) colors.onSurface else colors.onSurfaceVariant)
+                // A line too: the two grays alone are hard to tell apart for some
+                val line = Modifier.drawBehind {
+                    if (tab == chosen) drawRect(colors.onSurface, Offset(0f, size.height + 4.dp.toPx()), Size(size.width, 2.dp.toPx()))
+                }
+                Caps(name, line, color = if (tab == chosen) colors.onSurface else colors.onSurfaceVariant)
             }
         }
     }

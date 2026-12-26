@@ -28,13 +28,13 @@ class ScreensTest : ScreenTest() {
     @Test
     fun `photos by day, folders and favorites`() {
         waitForPhotos()
-        rule.onNodeWithText("TODAY").assertIsDisplayed()
-        rule.onNodeWithText("YESTERDAY").assertIsDisplayed()
+        rule.onNodeWithText("Today").assertIsDisplayed()
+        rule.onNodeWithText("Yesterday").assertIsDisplayed()
         rule.onNodeWithContentDescription("Video, VID_1.mp4, 1:15").assertIsDisplayed()
         rule.onNodeWithContentDescription("Photo, Old.jpg").assertDoesNotExist()
         assertEquals(1, app.library.bin.size)
         picture("photos")
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         rule.onNodeWithText("Camera").assertIsDisplayed()
         rule.onNodeWithText("16 · 19.8 MB").assertIsDisplayed()
         picture("folders")
@@ -42,7 +42,7 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, Screenshot_0.png").assertIsDisplayed()
         picture("folder")
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("FAVORITES").performClick()
+        button("Favorites").performClick()
         rule.onNodeWithContentDescription("Photo, IMG_2.jpg").assertIsDisplayed()
         rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertDoesNotExist()
         rule.onNodeWithContentDescription("Menu").performClick()
@@ -52,7 +52,7 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("Light theme").performClick()
         picture("settings-light")
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("ALL").performClick()
+        button("All").performClick()
         picture("light")
         assertTrue(app.settings.light)
     }
@@ -93,8 +93,8 @@ class ScreensTest : ScreenTest() {
         picture("sort")
         rule.onNodeWithText("Name").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("TODAY").assertDoesNotExist()
-        rule.onNodeWithText("FOLDERS").performClick()
+        rule.onNodeWithText("Today").assertDoesNotExist()
+        button("Folders").performClick()
         rule.onNodeWithText("Screenshots").performClick()
         menu("Hide folder")
         rule.onNodeWithText("Screenshots").assertDoesNotExist()
@@ -102,14 +102,14 @@ class ScreensTest : ScreenTest() {
         menu("Hidden folders")
         rule.onNodeWithText("Screenshots").performClick()
         menu("Show folder again")
-        rule.onNodeWithText("NO HIDDEN FOLDERS").assertIsDisplayed()
+        rule.onNodeWithText("No hidden folders").assertIsDisplayed()
         assertTrue(app.settings.hidden.isEmpty())
     }
 
     @Test
     fun `folders as tiles or as a list, pinned ones first`() {
         waitForPhotos()
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         fun left(folder: String) = rule.onNodeWithText(folder).fetchSemanticsNode().boundsInRoot.left
         assertTrue(left("Camera") < left("Screenshots"))
         rule.onNodeWithText("Screenshots").performTouchInput { longClick() }
@@ -138,7 +138,7 @@ class ScreensTest : ScreenTest() {
     fun `the cover of a folder and what is shown on it`() {
         waitForPhotos()
         fun cover() = foldersOf(app.library.photos!!, covers = coversOf(app.settings.covers)).first { it.name == "Screenshots" }.cover.name
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         rule.onNodeWithText("Screenshots").performClick()
         assertEquals("Screenshot_0.png", cover())
         longPress("Photo, Screenshot_3.png")
@@ -160,7 +160,7 @@ class ScreensTest : ScreenTest() {
     @Test
     fun `only the favorites of a folder`() {
         waitForPhotos()
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         rule.onNodeWithText("Camera").performClick()
         menu("Only favorites")
         rule.onNodeWithContentDescription("Photo, IMG_2.jpg").assertIsDisplayed()
@@ -169,7 +169,7 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("Screenshots").performClick()
         rule.onNodeWithContentDescription("Photo, Screenshot_0.png").assertIsDisplayed()
         menu("Only favorites")
-        rule.onNodeWithText("NO FAVORITES HERE").assertIsDisplayed()
+        rule.onNodeWithText("No favorites here").assertIsDisplayed()
     }
 
     @Test
@@ -178,10 +178,10 @@ class ScreensTest : ScreenTest() {
         rule.runOnUiThread { app.settings.askedAll = false }
         rule.onNodeWithText("Move photos to any folder").assertIsDisplayed()
         picture("all-files")
-        rule.onNodeWithText("OPEN SETTINGS").performClick()
+        button("Open settings").performClick()
         assertEquals("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", shadowOf(rule.activity).nextStartedActivity.action)
-        rule.onNodeWithText("NOT NOW").performClick()
-        rule.onNodeWithText("TODAY").assertIsDisplayed()
+        button("Not now").performClick()
+        rule.onNodeWithText("Today").assertIsDisplayed()
         assertTrue(app.settings.askedAll)
     }
 
@@ -249,13 +249,13 @@ class ScreensTest : ScreenTest() {
             app.lock.onActivityStopped(rule.activity)
             app.lock.comeBack(SystemClock.elapsedRealtime() + 30_000)
         }
-        rule.onNodeWithText("TODAY").assertIsDisplayed()
+        rule.onNodeWithText("Today").assertIsDisplayed()
         rule.runOnUiThread { app.lock.comeBack(SystemClock.elapsedRealtime() + 61_000) }
-        rule.onNodeWithText("TODAY").assertDoesNotExist()
-        rule.onNodeWithText("UNLOCK").assertIsDisplayed()
+        rule.onNodeWithText("Today").assertDoesNotExist()
+        rule.onNodeWithText("Unlock").assertIsDisplayed()
         picture("locked")
         rule.runOnUiThread { app.lock.unlock() }
-        rule.onNodeWithText("TODAY").assertIsDisplayed()
+        rule.onNodeWithText("Today").assertIsDisplayed()
     }
 
     @Test

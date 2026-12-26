@@ -64,7 +64,7 @@ class ReadmeTest : ScreenTest() {
         rule.runOnUiThread { app.settings.lastPlaces = listOf("Pictures/Tampere/", "Pictures/Cats/").joinToString("\n") { folderKey("external_primary", it) } }
 
         screen("photos")
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         screen("folders")
         rule.onNodeWithText("Lapland 2026").performTouchInput { longClick() }
         screen("folder-menu")
@@ -82,32 +82,32 @@ class ReadmeTest : ScreenTest() {
         screen("cover")
         rule.onNodeWithText("Move to folder").performClick()
         screen("move")
-        rule.onNodeWithText("CANCEL").performClick()
+        button("Cancel").performClick()
         rule.onNodeWithContentDescription("Photo, IMG_3995.jpg").performClick()
         rule.onNodeWithContentDescription("Photo, IMG_3992.jpg").performClick()
         rule.onNodeWithContentDescription("Photo, IMG_3990.jpg").performClick()
         menu("Collage")
-        waitFor(20_000) { rule.onAllNodesWithText("SAVE").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("GRID").performClick()
+        waitFor(20_000) { rule.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty() }
+        button("Grid").performClick()
         screen("collage")
-        rule.onNodeWithText("CANCEL").performClick()
+        button("Cancel").performClick()
         rule.onNodeWithContentDescription("Cancel").performClick()
         rule.onNodeWithContentDescription("Back").performClick()
 
-        rule.onNodeWithText("ALL").performClick()
+        button("All").performClick()
         rule.onNodeWithContentDescription("Photo, Lake.avif").performClick()
         screen("viewer")
         rule.onNodeWithContentDescription("Details").performClick()
         screen("details")
-        rule.onNodeWithText("CLOSE").performClick()
+        button("Close").performClick()
         rule.onNodeWithContentDescription("Edit").performClick()
         waitFor(20_000) { rule.onAllNodesWithText("1200 × 900").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Colors").performClick()
         rule.onNodeWithContentDescription("Saturation").performTouchInput { click(centerRight - Offset(60f, 0f)) }
         screen("editor-colors")
         rule.onNodeWithContentDescription("Filters").performClick()
-        waitFor(20_000) { rule.onAllNodesWithText("STRUCK").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("STRUCK").performClick()
+        waitFor(20_000) { rule.onAllNodesWithText("Struck").fetchSemanticsNodes().isNotEmpty() }
+        button("Struck").performClick()
         screen("editor-filters")
         rule.onNodeWithContentDescription("Crop").performClick()
         rule.onNodeWithContentDescription("Straighten").performTouchInput { click(center + Offset(60f, 0f)) }
@@ -117,7 +117,7 @@ class ReadmeTest : ScreenTest() {
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
             rule.waitForIdle()
         }
-        rule.onNodeWithText("DISCARD").performClick()
+        button("Discard").performClick()
         rule.onNodeWithContentDescription("Back").performClick()
 
         rule.onNodeWithContentDescription("Search").performClick()
@@ -128,7 +128,7 @@ class ReadmeTest : ScreenTest() {
             app.settings.light = true
             app.settings.folderList = false
         }
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         screen("light")
     }
 }

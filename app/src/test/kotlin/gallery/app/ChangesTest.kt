@@ -34,16 +34,16 @@ class ChangesTest : ScreenTest() {
         picture("viewer")
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").assertExists()
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("TODAY").assertIsDisplayed()
+        rule.onNodeWithText("Today").assertIsDisplayed()
     }
 
     @Test
     fun `choose, bin, undo, restore and empty`() {
         waitForPhotos()
         longPress("Photo, IMG_5.jpg")
-        rule.onNodeWithText("1 SELECTED").assertIsDisplayed()
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
         rule.onNodeWithContentDescription("Photo, IMG_4.jpg").performClick()
-        rule.onNodeWithText("2 SELECTED").assertIsDisplayed()
+        rule.onNodeWithText("2 selected").assertIsDisplayed()
         picture("chosen")
         rule.onNodeWithContentDescription("Delete").performClick()
         waitFor(5_000) { app.library.photos?.size == 19 }
@@ -58,10 +58,10 @@ class ChangesTest : ScreenTest() {
         menu("Empty bin")
         rule.onNodeWithText("1 item will be gone for good.").assertIsDisplayed()
         picture("empty")
-        rule.onNodeWithText("DELETE").performClick()
+        button("Delete").performClick()
         waitFor(5_000) { app.library.bin.isEmpty() }
         rule.waitForIdle()
-        rule.onNodeWithText("THE BIN IS EMPTY").assertIsDisplayed()
+        rule.onNodeWithText("The bin is empty").assertIsDisplayed()
         assertEquals(listOf("create_trash_request", "create_trash_request", "create_delete_request"), media.asked)
     }
 
@@ -79,7 +79,7 @@ class ChangesTest : ScreenTest() {
             up()
         }
         rule.waitForIdle()
-        rule.onNodeWithText("4 SELECTED").assertIsDisplayed()
+        rule.onNodeWithText("4 selected").assertIsDisplayed()
     }
 
     @Test
@@ -98,13 +98,13 @@ class ChangesTest : ScreenTest() {
         menu("Rename")
         rule.onNodeWithText("IMG_5").performTextReplacement("Lake/view")
         picture("rename")
-        rule.onNodeWithText("RENAME").performClick()
+        button("Rename").performClick()
         waitFor(5_000) { app.library.photos?.any { it.name == "Lakeview.jpg" } == true }
         rule.waitForIdle()
         menu("Copy to folder")
         rule.onNodeWithText("New folder").performClick()
         rule.onNodeWithContentDescription("Name of the folder").performTextInput("Trip")
-        rule.onNodeWithText("COPY").performClick()
+        button("Copy").performClick()
         waitFor(5_000) { app.library.photos?.any { it.path == "Pictures/Trip/" } == true }
         rule.waitForIdle()
         assertEquals(22, app.library.photos?.size)
@@ -123,13 +123,13 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithText("Pictures").performClick()
         rule.onNodeWithText("DCIM/Camera").performClick()
         picture("new-folder")
-        rule.onNodeWithText("MOVE").performClick()
+        button("Move").performClick()
         waitFor(5_000) { app.library.photos?.count { it.path == "DCIM/Camera/Best/" } == 1 }
         rule.waitForIdle()
         assertEquals("external_primary:DCIM/Camera/Best/", app.settings.lastPlaces)
         longPress("Photo, IMG_4.jpg")
         menu("Move to folder")
-        rule.onNodeWithText("LAST USED").assertIsDisplayed()
+        rule.onNodeWithText("Last used").assertIsDisplayed()
         rule.onNodeWithText("Best").performClick()
         waitFor(5_000) { app.library.photos?.count { it.path == "DCIM/Camera/Best/" } == 2 }
     }
@@ -140,7 +140,7 @@ class ChangesTest : ScreenTest() {
         rule.runOnUiThread { app.settings.pinned = setOf("external_primary:Pictures/Screenshots/") }
         val photo = app.library.photos!!.first { it.folder == "Screenshots" }
         rule.runOnUiThread { app.tags.add(listOf(photo), listOf("Lake")) }
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         fun hold(folder: String, entry: String) {
             rule.onNodeWithText(folder).performTouchInput { longClick() }
             rule.onNodeWithText(entry).performClick()
@@ -148,7 +148,7 @@ class ChangesTest : ScreenTest() {
         }
         hold("Screenshots", "Rename folder")
         rule.onNode(hasSetTextAction()).performTextReplacement("Shots")
-        rule.onNodeWithText("RENAME").performClick()
+        button("Rename").performClick()
         waitFor(5_000) { app.library.photos?.count { it.path == "Pictures/Shots/" } == 5 }
         waitFor(5_000) { app.settings.pinned == setOf("external_primary:Pictures/Shots/") }
         rule.waitForIdle()
@@ -164,18 +164,18 @@ class ChangesTest : ScreenTest() {
         menu("Hidden folders")
         hold("Shots", "Rename folder")
         rule.onNode(hasSetTextAction()).performTextReplacement("Secret")
-        rule.onNodeWithText("RENAME").performClick()
+        button("Rename").performClick()
         waitFor(5_000) { app.settings.hidden == setOf("external_primary:Pictures/Secret/") }
         assertFalse(wasSeen)
         rule.waitForIdle()
         hold("Secret", "Rename folder")
         rule.onNode(hasSetTextAction()).performTextReplacement("Shots")
-        rule.onNodeWithText("RENAME").performClick()
+        button("Rename").performClick()
         waitFor(5_000) { app.settings.hidden == setOf("external_primary:Pictures/Shots/") }
         assertFalse(wasSeen)
         rule.runOnUiThread { app.settings.hidden = emptySet() }
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         hold("Shots", "Move folder")
         picture("move-folder")
         rule.onNodeWithText("DCIM/Camera").performClick()
@@ -188,7 +188,7 @@ class ChangesTest : ScreenTest() {
         waitForPhotos(22)
         hold("Shots", "Rename folder")
         rule.onNode(hasSetTextAction()).performTextReplacement("taken")
-        rule.onNodeWithText("RENAME").performClick()
+        button("Rename").performClick()
         waitFor(5_000) { rule.onAllNodesWithText("There is already a folder with this name").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(5, app.library.photos?.count { it.path == "DCIM/Camera/Shots/" })
     }
@@ -200,14 +200,14 @@ class ChangesTest : ScreenTest() {
         waitForPhotos()
         setAllFiles(true)
         rule.runOnUiThread { app.library.refresh() }
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         rule.onNodeWithText("Private").assertDoesNotExist()
         settings("Folders hidden by apps")
         waitFor(5_000) { app.library.noMedia.size == 1 }
         rule.waitForIdle()
-        rule.onNodeWithText("ALL").performClick()
+        button("All").performClick()
         rule.onNodeWithContentDescription("Photo, Secret.jpg").assertDoesNotExist()
-        rule.onNodeWithText("FOLDERS").performClick()
+        button("Folders").performClick()
         rule.onNodeWithText("Private").performClick()
         rule.onNodeWithContentDescription("Photo, Secret.jpg").assertIsDisplayed()
         longPress("Photo, Secret.jpg")
@@ -265,7 +265,7 @@ class ChangesTest : ScreenTest() {
         menu("Empty bin")
         rule.onNodeWithText("1 item will be gone for good.").assertIsDisplayed()
         assertEquals(1, app.library.bin.size)
-        rule.onNodeWithText("DELETE").performClick()
+        button("Delete").performClick()
         waitFor(5_000) { app.library.bin.isEmpty() }
         assertEquals(emptyList<String>(), media.asked)
     }
@@ -277,7 +277,7 @@ class ChangesTest : ScreenTest() {
         rule.onNodeWithContentDescription("Details").performClick()
         rule.onNodeWithText("1200 × 900", substring = true).assertIsDisplayed()
         picture("details")
-        rule.onNodeWithText("CLOSE").performClick()
+        button("Close").performClick()
         rule.onNodeWithContentDescription("Add to favorites").performClick()
         waitFor(5_000) { column("IMG_5.jpg", MediaColumns.IS_FAVORITE) == 1 }
         rule.waitForIdle()
