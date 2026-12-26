@@ -77,7 +77,7 @@ fun FolderBox(app: GalleryApp, ask: Ask.Move, onClose: () -> Unit, onPick: (Plac
         when (step) {
             Step.NAME -> Column {
                 NameField(name, { name = it }, stringResource(R.string.folder_name), make)
-                BoxRow(parentName(parent), stringResource(R.string.inside)) { step = Step.PARENT }
+                BoxRow(parentName(parent), stringResource(R.string.inside), isSentence = true) { step = Step.PARENT }
             }
             Step.PARENT -> ParentList(parents) {
                 parent = it

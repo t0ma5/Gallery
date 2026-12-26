@@ -204,7 +204,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                         )
                     }
                 }
-                JobRow(actions.running)
+                JobRows(actions.running)
             }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) {

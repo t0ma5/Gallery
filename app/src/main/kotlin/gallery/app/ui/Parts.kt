@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,10 +56,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -211,11 +214,15 @@ fun Banner(data: SnackbarData) {
 
 // Below the top row while many files are changed. Not a message: those go away and replace each other.
 @Composable
-fun JobRow(job: FileJob?) {
-    if (job == null) return
+fun JobRows(jobs: List<FileJob>) {
+    for (job in jobs) key(job) { JobRow(job) }
+}
+
+@Composable
+private fun JobRow(job: FileJob) {
     // Most are done at once, and it would only flash
-    var isLong by remember(job) { mutableStateOf(false) }
-    LaunchedEffect(job) {
+    var isLong by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
         delay(500)
         isLong = true
     }
@@ -228,7 +235,11 @@ fun JobRow(job: FileJob?) {
         Row(Modifier.heightIn(min = 48.dp).padding(start = SidePadding, end = SidePadding - 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (job.isStopping) stringResource(R.string.stopping) else pluralStringResource(job.text, job.total, (job.done + 1).coerceAtMost(job.total), job.total),
-                Modifier.weight(1f).semantics { progressBarRangeInfo = progress },
+                Modifier.weight(1f).semantics {
+                    progressBarRangeInfo = progress
+                    // Said once, as the button that was tapped is gone. Not with each file.
+                    if (job.isStopping) liveRegion = LiveRegionMode.Polite
+                },
                 colors.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
             )

@@ -84,10 +84,10 @@ class Changes(private val context: Context, private val library: Library, privat
     private val resolver = context.contentResolver
     private val one = Mutex()
     private var waiting: CompletableDeferred<Boolean>? = null
-    private val jobs = Mutex()
+    private val writing = Any()
 
-    // What the pages show
-    var running by mutableStateOf<FileJob?>(null)
+    // What the pages show, the oldest first
+    var running by mutableStateOf(emptyList<FileJob>())
         private set
 
     val seesAll get() = library.seesAll
@@ -160,32 +160,31 @@ class Changes(private val context: Context, private val library: Library, privat
         if (allowed.isEmpty()) {
             return null
         }
-        val count = each(allowed, job, change)
+        // One file at a time in the whole app: two that read a photo and write it back would undo or damage each other's work
+        val count = each(allowed, job) { synchronized(writing) { change(it) } }
         library.refresh()
         return count
     }
 
-    // Returns for how many it worked. Jobs wait for each other: two at once could change the same file.
+    // Returns for how many it worked
     private suspend fun each(photos: List<Photo>, job: FileJob?, change: (Photo) -> Boolean): Int {
         if (job == null) {
             return withContext(Dispatchers.IO) { photos.count { attempt { change(it) } } }
         }
-        return jobs.withLock {
-            job.total = photos.size
-            running = job
-            try {
-                withContext(Dispatchers.IO) {
-                    var count = 0
-                    for (photo in photos) {
-                        if (job.isStopping) break
-                        if (attempt { change(photo) }) count++
-                        job.done++
-                    }
-                    count
+        job.total = photos.size
+        running += job
+        try {
+            return withContext(Dispatchers.IO) {
+                var count = 0
+                for (photo in photos) {
+                    if (job.isStopping) break
+                    if (attempt { change(photo) }) count++
+                    job.done++
                 }
-            } finally {
-                running = null
+                count
             }
+        } finally {
+            running -= job
         }
     }
 

@@ -158,8 +158,6 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     private fun text(id: Int) = context.getString(id)
     private fun count(id: Int, count: Int) = context.resources.getQuantityString(id, count, count)
 
-    private fun stopped(job: FileJob) = context.getString(R.string.stopped, job.done, job.total)
-
     // Goes on when the screen is left or rotated
     private fun work(block: suspend () -> Unit) {
         app.scope.launch { block() }
@@ -318,13 +316,14 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun clean(photos: List<Photo>, everything: Boolean) = work {
         val can = photos.filter { if (everything) it.canLoseEverything() else it.canLoseLocation() }
-        // One of its own: another one may wait for this to end
-        val folder = File(app.cacheDir, "clean/${System.nanoTime()}").apply { mkdirs() }
+        // One of its own: another one may be at work too
+        val folder = File(app.cacheDir, "clean/${System.nanoTime()}")
         val job = FileJob(R.plurals.cleaning)
         val done = if (can.isEmpty()) 0 else app.changes.edit(can, job) { photo ->
             if (photo.isVideo) {
                 app.changes.cleanVideo(photo.uri, everything)
             } else if (everything) {
+                folder.mkdirs()
                 val clean = app.changes.openOriginal(photo.uri).use { strippedJpeg(it.readBytes(), File(folder, "clean.jpg")) }
                 clean != null && replaceContent(app, app.changes, photo.uri, clean, File(folder, "backup.jpg"))
             } else {
@@ -334,7 +333,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         withContext(Dispatchers.IO) { folder.deleteRecursively() }
         messages.show(
             when {
-                job.wasStopped -> stopped(job)
+                job.wasStopped -> context.getString(R.string.stopped, done, job.total)
                 done == photos.size -> count(R.plurals.cleaned, done)
                 else -> text(R.string.not_all_cleaned)
             },
@@ -352,7 +351,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         } ?: return@work
         messages.show(
             when {
-                job.wasStopped -> stopped(job)
+                job.wasStopped -> context.getString(R.string.stopped_smaller, done, job.total, sizeName(saved))
                 done == 0 -> text(R.string.not_changed)
                 else -> context.getString(R.string.saved_bytes, sizeName(saved))
             },
@@ -587,10 +586,12 @@ private fun ChoiceBox(title: Int, text: Int, choices: List<Int>, onClose: () -> 
 fun fileName(text: String) = text.trim().trimStart('.').filter { it !in "/\\:*?\"<>|" && it >= ' ' }.take(120).trim()
 
 @Composable
-fun BoxRow(text: String, quiet: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun BoxRow(text: String, quiet: String?, modifier: Modifier = Modifier, isSentence: Boolean = false, onClick: () -> Unit) {
     Column(modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 12.dp), Arrangement.spacedBy(2.dp)) {
         Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-        if (quiet != null) {
+        if (quiet != null && isSentence) {
+            Text(quiet, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        } else if (quiet != null) {
             Caps(quiet, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

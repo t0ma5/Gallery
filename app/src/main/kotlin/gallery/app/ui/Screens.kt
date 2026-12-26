@@ -304,7 +304,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
             if (library.access == Access.SOME && !inBin) {
                 OnlySome(library)
             }
-            JobRow(actions.running)
+            JobRows(actions.running)
             if (folder == null && !inBin && !inHidden && search == null && chosen.isEmpty()) {
                 Tabs(
                     listOf(

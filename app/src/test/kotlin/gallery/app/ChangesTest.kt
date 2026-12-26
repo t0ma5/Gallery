@@ -6,6 +6,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,9 +17,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
+import gallery.app.data.FileJob
+import gallery.app.data.Photo
 import gallery.app.data.Place
 import gallery.app.data.isHidden
 import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -27,6 +31,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChangesTest : ScreenTest() {
+    // The row of a job comes after half a second
+    private fun waitForText(text: String) = waitFor(5_000) {
+        rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() && rule.onNodeWithText(text).isDisplayed()
+    }
+
     @Test
     fun `the viewer swipes and closes`() {
         waitForPhotos()
@@ -327,49 +336,62 @@ class ChangesTest : ScreenTest() {
         menu("Select all")
         menu("Move to folder")
         rule.onNodeWithText("Camera").performClick()
-        waitFor(5_000) { app.changes.running != null }
+        waitFor(5_000) { app.changes.running.isNotEmpty() }
         slow.release(2)
-        waitFor(5_000) { app.changes.running?.done == 2 }
-        rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithText("Moving 3 of 5").assertIsDisplayed()
+        waitFor(5_000) { app.changes.running.single().done == 2 }
+        waitForText("Moving 3 of 5")
         picture("job")
         button("Cancel").performClick()
         rule.onNodeWithText("Stopping after this one").assertIsDisplayed()
         // The one it is at is finished, the others stay
         slow.release(10)
-        waitFor(5_000) { app.changes.running == null }
+        waitFor(5_000) { app.changes.running.isEmpty() }
         waitFor(5_000) { rule.onAllNodesWithText("3 items moved to Camera. The others stayed where they were.").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Stopping after this one").assertDoesNotExist()
         assertEquals(2, media.rows.count { it[MediaColumns.RELATIVE_PATH] == "Pictures/Screenshots/" })
     }
 
     @Test
-    fun `long jobs wait for each other, and the viewer shows them too`() {
+    fun `every long job has its row, in the viewer too`() {
         waitForPhotos()
         val slow = Semaphore(0)
         media.slowly = slow
         val photos = app.library.photos!!
         val screenshots = photos.filter { it.folder == "Screenshots" }
-        val camera = photos.filter { it.name == "IMG_5.jpg" }
+        val single = photos.filter { it.name == "IMG_5.jpg" }
         val counts = ArrayList<Int?>()
-        inApp { counts += app.changes.move(screenshots, Place(camera[0].volume, "Pictures/One/")) }
-        inApp { counts += app.changes.move(camera, Place(camera[0].volume, "Pictures/Two/")) }
-        waitFor(5_000) { app.changes.running != null }
-        assertEquals(5, app.changes.running?.total)
+        inApp { counts += app.changes.move(screenshots, Place(single[0].volume, "Pictures/One/")) }
+        inApp { counts += app.changes.move(single, Place(single[0].volume, "Pictures/Two/")) }
+        waitFor(5_000) { app.changes.running.map { it.total } == listOf(5, 1) }
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
-        rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithText("Moving 1 of 5").assertIsDisplayed()
-        picture("job-viewer")
-        slow.release(5)
-        waitFor(5_000) { app.changes.running?.total == 1 }
-        assertEquals(listOf<Int?>(5), counts)
-        rule.mainClock.advanceTimeBy(600)
+        waitForText("Moving 1 of 5")
+        waitForText("Moving one item")
         // Nothing to stop in a single one
-        rule.onNodeWithText("Moving one item").assertIsDisplayed()
-        rule.onNodeWithText("Cancel").assertDoesNotExist()
-        slow.release()
+        assertEquals(1, rule.onAllNodesWithText("Cancel").fetchSemanticsNodes().size)
+        picture("job-viewer")
+        slow.release(6)
         waitFor(5_000) { counts.size == 2 }
-        assertEquals(listOf<Int?>(5, 1), counts)
-        assertEquals(null, app.changes.running)
+        assertEquals(setOf<Int?>(1, 5), counts.toSet())
+        assertTrue(app.changes.running.isEmpty())
+    }
+
+    @Test
+    fun `only one file is written at a time`() {
+        waitForPhotos()
+        val photos = app.library.photos!!.take(5)
+        val now = AtomicInteger()
+        val most = AtomicInteger()
+        var ended = 0
+        val change = { _: Photo ->
+            most.accumulateAndGet(now.incrementAndGet(), ::maxOf)
+            Thread.sleep(20)
+            now.decrementAndGet()
+            true
+        }
+        // A job and an edit without one, such as turning
+        inApp { if (app.changes.edit(photos, FileJob(R.plurals.moving), change) == 5) ended++ }
+        inApp { if (app.changes.edit(photos, change = change) == 5) ended++ }
+        waitFor(10_000) { ended == 2 }
+        assertEquals(1, most.get())
     }
 }

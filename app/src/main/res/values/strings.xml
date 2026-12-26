@@ -79,7 +79,8 @@
         <item quantity="other">Making %1$,d of %2$,d smaller</item>
     </plurals>
     <string name="stopping">Stopping after this one</string>
-    <string name="stopped">Stopped after %1$,d of %2$,d</string>
+    <string name="stopped">Stopped. Changed: %1$,d of %2$,d</string>
+    <string name="stopped_smaller">Stopped. Changed: %1$,d of %2$,d, %3$s less</string>
 
     <plurals name="moved_to_bin">
         <item quantity="one">Moved to the bin</item>
@@ -240,7 +241,7 @@
     <string name="comparing">Comparing, %d %%</string>
     <string name="large_files">Large files</string>
     <string name="large_note">The largest first. Tap the picture to look at one, or the name to choose it.</string>
-    <string name="large_sum">%1$d chosen, %2$s</string>
+    <string name="large_sum">%1$,d chosen, %2$s</string>
     <string name="open_file">Open %s</string>
     <string name="no_duplicates">No duplicates</string>
     <string name="keep">Keep</string>
