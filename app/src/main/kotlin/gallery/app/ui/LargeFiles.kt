@@ -42,6 +42,7 @@ import gallery.app.R
 import gallery.app.data.Photo
 import gallery.app.data.isHidden
 import gallery.app.data.sizeName
+import gallery.app.data.thumb
 
 // After so many the rest is small
 private const val MOST_SHOWN = 200
