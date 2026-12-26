@@ -315,7 +315,7 @@ class ChangesTest : ScreenTest() {
         picture("details")
         button("Close").performClick()
         rule.onNodeWithContentDescription("Add to favorites").performClick()
-        waitFor(5_000) { column("IMG_5.jpg", MediaColumns.IS_FAVORITE) == 1 }
+        waitFor(5_000) { app.library.photos!!.first { it.name == "IMG_5.jpg" }.isFavorite }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Remove from favorites").assertIsDisplayed()
         rule.onNodeWithContentDescription("Delete").performClick()
