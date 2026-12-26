@@ -46,6 +46,7 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         scope.launch(Dispatchers.IO) { removeOldCopies(this@GalleryApp) }
         // At once, before anything can be saved
         removeLeftovers(this)
+        changes.findUnfinished()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)

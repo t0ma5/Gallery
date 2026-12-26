@@ -32,7 +32,7 @@ object JpegOptim {
             if (saved <= 0 || work.length() == 0L) {
                 return 0
             }
-            replaceContent(context, changes, photo.uri, work, File(folder, "backup.jpg"))
+            replaceContent(context, changes, photo.uri, work)
             return saved
         } finally {
             folder.deleteRecursively()

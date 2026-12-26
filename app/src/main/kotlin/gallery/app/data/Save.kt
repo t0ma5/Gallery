@@ -106,7 +106,6 @@ private suspend fun savePixels(context: Context, changes: Changes, photo: Photo,
     val mime = outputMime(photo.mime)
     val folder = File(context.cacheDir, "edit").apply { mkdirs() }
     val result = File(folder, "result")
-    val backup = File(folder, "backup")
     try {
         withContext(Dispatchers.Default) {
             val source = readSource(context, photo.uri, photo.mime)
@@ -121,10 +120,9 @@ private suspend fun savePixels(context: Context, changes: Changes, photo: Photo,
             changes.refresh()
             return if (uri != null) SaveResult.SAVED else SaveResult.FAILED
         }
-        return resultOf(changes.edit(listOf(photo)) { replaceContent(context, changes, it.uri, result, backup) })
+        return resultOf(changes.edit(listOf(photo)) { replaceContent(context, changes, it.uri, result) })
     } finally {
         result.delete()
-        backup.delete()
     }
 }
 
@@ -134,18 +132,22 @@ private fun resultOf(count: Int?) = when (count) {
     else -> SaveResult.SAVED
 }
 
-// When the phone is full or the app is stopped by an error in the middle, the original comes back
-fun replaceContent(context: Context, changes: Changes, uri: Uri, content: File, backup: File): Boolean {
-    backup.outputStream().use { output -> changes.openOriginal(uri).use { it.copyTo(output) } }
-    fun write(from: File) = (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Can't write $uri")).use { output ->
-        from.inputStream().use { it.copyTo(output) }
-    }
+// When the phone is full, the original comes back at once, and when the app is closed in the middle, at its next start
+fun replaceContent(context: Context, changes: Changes, uri: Uri, content: File): Boolean {
+    val resolver = context.contentResolver
+    val before = Unfinished.keep(context, changes, uri, content)
     try {
-        write(content)
+        writeOver(resolver, uri, content)
     } catch (e: IOException) {
-        write(backup)
+        // If this goes wrong too, it is tried again at the next start
+        before.putBack(resolver)
+        throw e
+    } catch (e: RuntimeException) {
+        // It was not allowed, so nothing was written
+        before.forget()
         throw e
     }
+    before.forget()
     return true
 }
 

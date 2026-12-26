@@ -63,6 +63,7 @@ import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
 import gallery.app.data.Photo
 import gallery.app.data.Place
+import gallery.app.data.Unfinished
 import gallery.app.data.canCleanVideo
 import gallery.app.data.canLoseEverything
 import gallery.app.data.canLoseLocation
@@ -133,6 +134,7 @@ sealed interface Ask {
     class Tag(val photos: List<Photo>) : Ask
     class RenameFolder(val folder: Folder) : Ask
     class MoveFolder(val folder: Folder) : Ask
+    class PutBack(val broken: List<Unfinished>) : Ask
 }
 
 // A screen on top of the others
@@ -188,6 +190,18 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         if (done.isNotEmpty()) {
             messages.show(count(R.plurals.deleted, done.size))
         }
+    }
+
+    // Photos that broke when the app was closed. Android would ask without saying why, so the app tells it first.
+    fun repair() = work {
+        val broken = changes.findBroken()
+        if (broken.isEmpty()) return@work
+        if (changes.seesAll) putBack(broken) else ask = Ask.PutBack(broken)
+    }
+
+    fun putBack(broken: List<Unfinished>) = work {
+        val done = changes.putBack(broken) ?: return@work
+        messages.show(if (done == broken.size) count(R.plurals.put_back_done, done) else text(R.string.not_put_back))
     }
 
     fun favorite(photos: List<Photo>, on: Boolean) = work { changes.favorite(photos, on) }
@@ -325,7 +339,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
             } else if (everything) {
                 folder.mkdirs()
                 val clean = app.changes.openOriginal(photo.uri).use { strippedJpeg(it.readBytes(), File(folder, "clean.jpg")) }
-                clean != null && replaceContent(app, app.changes, photo.uri, clean, File(folder, "backup.jpg"))
+                clean != null && replaceContent(app, app.changes, photo.uri, clean)
             } else {
                 app.changes.changeExif(photo.uri, alsoClip = true, ::removeLocation)
             }
@@ -547,6 +561,16 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
                 close()
             },
             danger = true,
+        )
+        is Ask.PutBack -> Question(
+            stringResource(R.string.put_back_title),
+            pluralStringResource(R.plurals.put_back_text, ask.broken.size, ask.broken.size),
+            stringResource(R.string.put_back),
+            close,
+            {
+                actions.putBack(ask.broken)
+                close()
+            },
         )
         is Ask.RenameFolder -> RenameFolderBox(ask.folder, close) {
             actions.renameFolder(ask.folder, it)

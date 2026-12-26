@@ -61,6 +61,19 @@
         <item quantity="other">%1$,d items copied to %2$s.</item>
     </plurals>
 
+    <!-- The app was closed in the middle of writing -->
+    <string name="put_back_title">Repair photos?</string>
+    <plurals name="put_back_text">
+        <item quantity="one">The app was closed while it changed a photo, and now that photo is broken. It can be put back as it was before.</item>
+        <item quantity="other">The app was closed while it changed photos, and now %,d of them are broken. They can be put back as they were before.</item>
+    </plurals>
+    <string name="put_back">Put back</string>
+    <plurals name="put_back_done">
+        <item quantity="one">The app was closed while it changed a photo. It is back as it was before.</item>
+        <item quantity="other">The app was closed while it changed photos. %,d are back as they were before.</item>
+    </plurals>
+    <string name="not_put_back">Not all could be put back. The app tries again when it is started the next time.</string>
+
     <!-- While it goes on: which one, of how many -->
     <plurals name="copying">
         <item quantity="one">Copying one item</item>

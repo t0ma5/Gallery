@@ -101,13 +101,16 @@ class Changes(private val context: Context, private val library: Library, privat
     }
 
     // Returns those for which it was allowed; "bin" and "favorite" are done by Android then
-    private suspend fun ask(photos: List<Photo>, request: (List<Uri>) -> PendingIntent): List<Photo> = one.withLock {
-        val allowed = ArrayList<Photo>()
-        for (part in photos.chunked(MOST_AT_ONCE)) {
+    private suspend fun ask(photos: List<Photo>, request: (List<Uri>) -> PendingIntent): List<Photo> = photos.take(askFor(photos.map { it.uri }, request))
+
+    // Returns how many of them, from the first on
+    private suspend fun askFor(uris: List<Uri>, request: (List<Uri>) -> PendingIntent): Int = one.withLock {
+        var allowed = 0
+        for (part in uris.chunked(MOST_AT_ONCE)) {
             val start = launch ?: break
             val answer = CompletableDeferred<Boolean>().also { waiting = it }
             try {
-                start(request(part.map { it.uri }).intentSender)
+                start(request(part).intentSender)
             } catch (e: RuntimeException) {
                 // For example a photo that is gone meanwhile
                 Log.w("Gallery", "Android refused the request", e)
@@ -117,7 +120,7 @@ class Changes(private val context: Context, private val library: Library, privat
             if (!answer.await()) {
                 break
             }
-            allowed += part
+            allowed += part.size
         }
         allowed
     }
@@ -152,6 +155,40 @@ class Changes(private val context: Context, private val library: Library, privat
         val ids = done.map { it.id }.toSet()
         library.replace { if (it.id in ids) it.copy(isFavorite = on) else it }
         return done
+    }
+
+    // Photos that were being written when the app was closed, not looked at yet
+    var unfinished by mutableStateOf(emptyList<Unfinished>())
+        private set
+
+    // Only at the start of the app
+    fun findUnfinished() {
+        unfinished = Unfinished.find(context)
+    }
+
+    // Those of them that are broken. Once: what is not put back then has to wait for the next start.
+    suspend fun findBroken(): List<Unfinished> {
+        val all = unfinished
+        unfinished = emptyList()
+        return withContext(Dispatchers.IO) { all.filter { synchronized(writing) { it.isBroken(resolver, this@Changes) } } }
+    }
+
+    // Returns how many are as they were before; null when the user said no
+    suspend fun putBack(broken: List<Unfinished>): Int? {
+        val allowed = if (seesAll) broken else broken.take(askFor(broken.map { it.uri }) { MediaStore.createWriteRequest(resolver, it) })
+        if (allowed.isEmpty()) {
+            return null
+        }
+        val count = withContext(Dispatchers.IO) {
+            allowed.count { photo ->
+                attempt {
+                    synchronized(writing) { photo.putBack(resolver) }
+                    true
+                }
+            }
+        }
+        library.refresh()
+        return count
     }
 
     // Returns how many were changed; null when the user said no
@@ -284,7 +321,6 @@ class Changes(private val context: Context, private val library: Library, privat
         }
         val folder = File(context.cacheDir, "exif").apply { mkdirs() }
         val work = File.createTempFile("new", null, folder)
-        val backup = File.createTempFile("old", null, folder)
         try {
             openOriginal(uri).use { input -> work.outputStream().use { input.copyTo(it) } }
             ExifInterface(work).apply {
@@ -292,11 +328,10 @@ class Changes(private val context: Context, private val library: Library, privat
                 saveAttributes()
             }
             val isClean = !alsoClip || RandomAccessFile(work, "rw").use { cleanClip(it.channel, it.channel, isBlind = false) }
-            replaceContent(context, this, uri, work, backup)
+            replaceContent(context, this, uri, work)
             return isClean
         } finally {
             work.delete()
-            backup.delete()
         }
     }
 
@@ -353,7 +388,7 @@ class Changes(private val context: Context, private val library: Library, privat
 }
 
 // Android leaves out what is in the bin otherwise
-private val AlsoInBin = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
+internal val AlsoInBin = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
 
 // ExifInterface leaves a photo as it is when it doesn't say which side is up, as in most screenshots
 fun ExifInterface.turn(degrees: Int, isMirrored: Boolean = false) {

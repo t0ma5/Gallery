@@ -20,7 +20,9 @@ import androidx.exifinterface.media.ExifInterface
 import gallery.app.data.FileJob
 import gallery.app.data.Photo
 import gallery.app.data.Place
+import gallery.app.data.Unfinished
 import gallery.app.data.isHidden
+import java.io.File
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.launch
@@ -393,5 +395,101 @@ class ChangesTest : ScreenTest() {
         inApp { if (app.changes.edit(photos, change = change) == 5) ended++ }
         waitFor(10_000) { ended == 2 }
         assertEquals(1, most.get())
+    }
+
+    // As if Android had closed the app after some bytes of the new photo were written. Returns the photo as it was.
+    private fun cutOff(name: String, bytes: Int? = null): ByteArray {
+        val photos = app.library.photos!!
+        val photo = photos.first { it.name == name }
+        val before = media.file(photo.id).readBytes()
+        val new = File(app.cacheDir, "new.jpg").apply { writeBytes(before + ByteArray(5_000) { 7 }) }
+        Unfinished.keep(app, app.changes, photo.uri, new)
+        media.file(photo.id).writeBytes(new.readBytes().let { it.copyOf(bytes ?: it.size) })
+        return before
+    }
+
+    private fun bytesOf(name: String) = media.file(app.library.photos!!.first { it.name == name }.id).readBytes()
+
+    private val kept get() = File(app.noBackupFilesDir, "unfinished").listFiles().orEmpty().size
+
+    @Test
+    fun `a photo that was cut off is put back`() {
+        waitForPhotos()
+        val before = cutOff("IMG_5.jpg", 1_000)
+        assertEquals(2, kept)
+        rule.runOnUiThread { app.changes.findUnfinished() }
+        waitForText("Repair photos?")
+        picture("repair")
+        // Not now: it stays safe for the next start
+        button("Cancel").performClick()
+        assertEquals(1_000, bytesOf("IMG_5.jpg").size)
+        assertEquals(2, kept)
+        rule.runOnUiThread { app.changes.findUnfinished() }
+        waitForText("Repair photos?")
+        button("Put back").performClick()
+        waitFor(5_000) { kept == 0 }
+        assertArrayEquals(before, bytesOf("IMG_5.jpg"))
+        assertEquals(listOf("create_write_request"), media.asked)
+    }
+
+    @Test
+    fun `with access to all files it is put back at once, and only what is broken`() {
+        waitForPhotos()
+        setAllFiles(true)
+        rule.runOnUiThread { app.library.refresh() }
+        waitFor(5_000) { app.library.seesAll }
+        val empty = cutOff("IMG_5.jpg", 0)
+        // Done, but the app was closed before it could forget it
+        val old = cutOff("IMG_4.jpg")
+        val new = bytesOf("IMG_4.jpg")
+        assertFalse(old.contentEquals(new))
+        // Not begun
+        val same = cutOff("IMG_3.jpg", bytesOf("IMG_3.jpg").size)
+        // Another photo has its number now
+        cutOff("IMG_1.jpg", 1_000)
+        media.rows.first { it[MediaColumns.DISPLAY_NAME] == "IMG_1.jpg" }[MediaColumns.DISPLAY_NAME] = "Other.jpg"
+        assertEquals(8, kept)
+        rule.runOnUiThread { app.changes.findUnfinished() }
+        waitForText("The app was closed while it changed a photo. It is back as it was before.")
+        assertArrayEquals(empty, bytesOf("IMG_5.jpg"))
+        assertArrayEquals(new, bytesOf("IMG_4.jpg"))
+        assertArrayEquals(same, bytesOf("IMG_3.jpg"))
+        val other = media.rows.first { it[MediaColumns.DISPLAY_NAME] == "Other.jpg" }
+        assertEquals(1_000, media.file(other["_id"] as Long).readBytes().size)
+        assertEquals(2, kept)
+        assertEquals(emptyList<String>(), media.asked)
+    }
+
+    @Test
+    fun `closed again while it was put back`() {
+        waitForPhotos()
+        setAllFiles(true)
+        rule.runOnUiThread { app.library.refresh() }
+        waitFor(5_000) { app.library.seesAll }
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        val before = media.file(photo.id).readBytes()
+        // The new one was much smaller than what is there of the old one
+        Unfinished.keep(app, app.changes, photo.uri, File(app.cacheDir, "small.jpg").apply { writeBytes(ByteArray(100)) })
+        media.file(photo.id).writeBytes(before.copyOf(before.size - 500))
+        rule.runOnUiThread { app.changes.findUnfinished() }
+        waitFor(5_000) { kept == 0 }
+        assertArrayEquals(before, bytesOf("IMG_5.jpg"))
+    }
+
+    @Test
+    fun `nothing is kept when all goes well`() {
+        waitForPhotos()
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        var most = 0
+        var isDone = false
+        inApp {
+            app.changes.edit(listOf(photo)) {
+                app.changes.changeExif(it.uri) { exif -> exif.setAttribute(ExifInterface.TAG_ARTIST, "Me") }.also { most = kept }
+            }
+            isDone = true
+        }
+        waitFor(5_000) { isDone }
+        assertEquals("Me", ExifInterface(media.file(photo.id)).getAttribute(ExifInterface.TAG_ARTIST))
+        assertEquals(0, most)
     }
 }
