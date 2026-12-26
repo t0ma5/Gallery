@@ -7,7 +7,7 @@ No internet permission, no Google Play services, no ads, no tracking.
 A step is done when its tests are green on GitHub.
 
 **25 December 2026:** all seven steps are written and their tests are green. Later that day: folder tools, `.nomedia` folders,
-straightening, first release. Nothing has been tried on a real phone yet.
+straightening, first release. 26 December: blocks, sharing always without details, backup file, large files, repeating videos. Nothing has been tried on a real phone yet.
 
 ## Steps
 

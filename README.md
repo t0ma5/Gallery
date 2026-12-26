@@ -37,10 +37,12 @@ The real app with drawn photos.
 - **Folders**: rename and move whole folders, new folders inside others, the last used ones first, only the favorites of a folder, folders with a `.nomedia` file.
 - **Edit**: crop, straighten, turn, mirror, resize, colors, filters, large blocks over faces or numbers, drawing with zoom, text and emoji, with undo without limit.
 - **Private**: app lock, hidden folders, sharing without location and camera (always, if you want), removing them from photos and videos.
-- **More**: duplicates, the largest files, a backup file for tags and settings, collages, cutting videos, saving a picture of a video, smaller JPEGs, slideshow, print, widget, shortcuts.
+- **More**: duplicates, the largest files, a backup file for tags and settings, repeating videos, collages, cutting videos, saving a picture of a video, smaller JPEGs, slideshow, print, widget, shortcuts.
 
 Access to all files is optional. With it photos go to any folder and Android doesn't ask before each change. Without it they
 go to DCIM and Pictures only.
+
+"Check for updates" in the settings opens the newest release in the browser. The app itself never goes online.
 
 The plan, the choices behind it and what is missing are in [docs/PLAN.md](docs/PLAN.md).
 
