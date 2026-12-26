@@ -38,12 +38,22 @@ class Tags(context: Context) {
         change(keys.associateWith { emptySet() })
     }
 
-    // The file is somewhere else or has another name now
-    fun moved(photo: Photo, volume: String = photo.volume, path: String = photo.path, name: String = photo.name) {
-        val tags = of(photo)
-        if (tags.isNotEmpty()) {
-            change(mapOf(keyOf(photo) to emptySet(), keyOf(volume, path, name) to tags))
-        }
+    // The file is somewhere else or has another name now. others: the photos there are, also in the bin. One in the bin can have
+    // the same place and name as one that is not, so both share their tags: rather one tag too many than one lost.
+    fun moved(photo: Photo, volume: String = photo.volume, path: String = photo.path, name: String = photo.name, others: List<Photo> = emptyList()) {
+        val old = keyOf(photo)
+        val new = keyOf(volume, path, name)
+        val tags = all[old].orEmpty()
+        val there = all[new].orEmpty()
+        if (old == new || tags.isEmpty() && there.isEmpty()) return
+        fun isShared(volume: String, path: String, name: String) = others.any { it.id != photo.id && it.name == name && it.path == path && it.volume == volume }
+        change(
+            mapOf(
+                old to if (isShared(photo.volume, photo.path, photo.name)) tags else emptySet(),
+                // Otherwise they are of a photo that is long gone
+                new to if (isShared(volume, path, name)) there + tags else tags,
+            ),
+        )
     }
 
     @Synchronized

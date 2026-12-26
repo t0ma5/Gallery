@@ -96,8 +96,9 @@ class ChangesTest : ScreenTest() {
         waitFor(20_000) { rule.onAllNodesWithText("What could not be deleted is still there").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithContentDescription("Delete").performClick()
         rule.waitForIdle()
+        assertEquals(listOf("create_trash_request"), media.asked)
         rule.onNodeWithText("What could not be deleted is still there").assertDoesNotExist()
-        assertEquals(0, column("IMG_5.jpg", MediaColumns.IS_TRASHED))
+        rule.onNodeWithText("Moved to the bin").assertDoesNotExist()
     }
 
     @Test

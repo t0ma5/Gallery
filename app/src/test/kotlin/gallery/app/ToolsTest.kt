@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.exifinterface.media.ExifInterface
 import gallery.app.data.Clip
+import gallery.app.data.Done
 import gallery.app.data.Layout
 import gallery.app.data.MotionPhoto
 import gallery.app.data.Place
@@ -86,6 +87,7 @@ class ToolsTest : ScreenTest() {
     @Test
     fun `tags go where the photo really is, and away with it`() {
         media.add("IMG_5.jpg", "Pictures/Screenshots/", daysAgo(30))
+        media.changed()
         waitForPhotos(22)
         val (moved, other) = app.library.photos!!.filter { it.name == "IMG_5.jpg" }.sortedBy { it.path }
         rule.runOnUiThread {
@@ -98,8 +100,11 @@ class ToolsTest : ScreenTest() {
         assertEquals(setOf("Lake"), app.tags.of(now))
         assertEquals(setOf("City"), app.tags.of(other))
         // Renamed to a name that is taken
-        inApp { app.changes.rename(now, "IMG_5.jpg") }
-        rule.waitForIdle()
+        val tower = app.library.photos!!.first { it.name == "Screenshot_0.png" }
+        rule.runOnUiThread { app.tags.add(listOf(tower), listOf("Tower")) }
+        inApp { app.changes.rename(tower, "IMG_5.jpg") }
+        waitFor(5_000) { app.library.photos!!.any { it.name == "IMG_5 (2).jpg" } }
+        assertEquals(setOf("Tower"), app.tags.of(app.library.photos!!.first { it.name == "IMG_5 (2).jpg" }))
         assertEquals(setOf("City"), app.tags.of(other))
         assertEquals(setOf("Lake"), app.tags.of(now))
         inApp { app.changes.delete(listOf(now)) }
@@ -108,6 +113,56 @@ class ToolsTest : ScreenTest() {
         // One from the bin with the same place and name leaves the tags to the photo that is there
         rule.runOnUiThread { app.tags.forget(listOf(other.copy(id = 999)), listOf(other)) }
         assertEquals(setOf("City"), app.tags.of(other))
+    }
+
+    @Test
+    fun `tags of a photo in the bin are not lost when its name is taken`() {
+        waitForPhotos()
+        val first = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        val second = app.library.photos!!.first { it.name == "IMG_4.jpg" }
+        rule.runOnUiThread {
+            app.tags.add(listOf(first), listOf("Lake"))
+            app.tags.add(listOf(second), listOf("City"))
+        }
+        inApp { app.changes.toBin(listOf(first)) }
+        waitFor(5_000) { app.library.bin.any { it.id == first.id } }
+        inApp { app.changes.rename(second, "IMG_5.jpg") }
+        waitFor(5_000) { app.library.photos!!.any { it.id == second.id && it.name == "IMG_5.jpg" } }
+        assertTrue(app.tags.of(second).isEmpty())
+        inApp { app.changes.restore(listOf(first)) }
+        waitFor(5_000) { app.library.photos!!.any { it.id == first.id } }
+        val back = app.library.photos!!.first { it.id == first.id }
+        assertEquals("IMG_5 (1).jpg", back.name)
+        assertTrue("Lake" in app.tags.of(back))
+        assertTrue("City" in app.tags.of(first))
+        // Nobody is there any more: what comes there doesn't get those tags
+        rule.runOnUiThread { app.tags.moved(second.copy(name = "Plain.jpg"), name = "IMG_5.jpg") }
+        assertTrue(app.tags.of(first).isEmpty())
+    }
+
+    @Test
+    fun `yes from Android is not believed when nothing happened`() {
+        waitForPhotos()
+        val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
+        rule.runOnUiThread { app.tags.add(listOf(photo), listOf("Lake")) }
+        media.fails = true
+        val results = ArrayList<Done>()
+        inApp {
+            results += app.changes.toBin(listOf(photo))
+            results += app.changes.delete(listOf(photo))
+            results += app.changes.favorite(listOf(photo), true)
+            results += app.changes.restore(app.library.bin)
+        }
+        waitFor(10_000) { results.size == 4 }
+        assertEquals(4, media.asked.size)
+        for (done in results) assertTrue(done.hasFailed && done.photos.isEmpty())
+        assertEquals(setOf("Lake"), app.tags.of(photo))
+        assertEquals(21, app.library.photos!!.size)
+        media.fails = false
+        inApp { results += app.changes.delete(listOf(photo)) }
+        waitFor(10_000) { results.size == 5 }
+        assertFalse(results.last().hasFailed)
+        assertTrue(app.tags.of(photo).isEmpty())
     }
 
     @Test

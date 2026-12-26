@@ -131,7 +131,9 @@ class ScreensTest : ScreenTest() {
     @Test
     fun `what was deleted from a hidden folder is in a bin of its own`() {
         media.add("Secret.jpg", "DCIM/Private/", daysAgo(2), trashed = true)
+        media.changed()
         waitForPhotos()
+        waitFor(5_000) { app.library.bin.size == 2 }
         rule.runOnUiThread { app.settings.hidden = setOf("external_primary:DCIM/Private/") }
         menu("Bin")
         rule.onNodeWithContentDescription("Photo, Old.jpg").assertIsDisplayed()

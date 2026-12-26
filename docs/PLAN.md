@@ -81,6 +81,7 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **Drawing**: one finger draws, two zoom. A line is as thick on the screen as before, so it is finer in the photo when zoomed in.
 - **Tags** belong to the place and name of a file. They go along when this app moves or renames it, not when another app does.
   Deleted for good in this app, they are gone too. When Android empties its bin by itself, they stay.
+  A photo in the bin and a new one with the same place and name share their tags.
 - **The bin** doesn't show what was in hidden folders. That has a bin of its own, in the menu of the hidden folders.
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.

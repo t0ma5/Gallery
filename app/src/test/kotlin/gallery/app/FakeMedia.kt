@@ -105,13 +105,14 @@ class FakeMedia : ContentProvider() {
         return 1
     }
 
-    private fun change(uri: Uri, values: ContentValues) {
+    private fun change(uri: Uri, change: ContentValues) {
+        val values = ContentValues(change)
         val row = rows.first { it[FileColumns._ID] == ContentUris.parseId(uri) }
-        if (values.containsKey(FileColumns.RELATIVE_PATH) || values.containsKey(FileColumns.DISPLAY_NAME)) {
-            // As Android does it: "Lake (1).jpg" when there is a "Lake.jpg" already
+        if (values.containsKey(FileColumns.RELATIVE_PATH) || values.containsKey(FileColumns.DISPLAY_NAME) || values.getAsInteger(FileColumns.IS_TRASHED) == 0) {
+            // As Android does it: "Lake (1).jpg" when there is a "Lake.jpg" already. In the bin files have other names.
             val path = values.getAsString(FileColumns.RELATIVE_PATH) ?: row[FileColumns.RELATIVE_PATH]
             val name = values.getAsString(FileColumns.DISPLAY_NAME) ?: row[FileColumns.DISPLAY_NAME] as String
-            fun isTaken(name: String) = rows.any { it !== row && it[FileColumns.RELATIVE_PATH] == path && it[FileColumns.DISPLAY_NAME] == name }
+            fun isTaken(name: String) = rows.any { it !== row && it[FileColumns.IS_TRASHED] == 0 && it[FileColumns.RELATIVE_PATH] == path && it[FileColumns.DISPLAY_NAME] == name }
             val free = generateSequence(0) { it + 1 }.map { if (it == 0) name else "${name.substringBeforeLast('.')} ($it).${name.substringAfterLast('.')}" }.first { !isTaken(it) }
             if (free != name) values.put(FileColumns.DISPLAY_NAME, free)
         }
@@ -131,6 +132,10 @@ class FakeMedia : ContentProvider() {
     @Volatile
     var refuses = false
 
+    // It asks, the user says yes, and still nothing happens
+    @Volatile
+    var fails = false
+
     @Suppress("DEPRECATION")
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         if (refuses) throw IllegalArgumentException("Not found")
@@ -138,6 +143,7 @@ class FakeMedia : ContentProvider() {
         val clip = extras!!.getParcelable<ClipData>("clip_data")!!
         val values = extras.getParcelable<ContentValues>("content_values")
         for (i in 0 until clip.itemCount) {
+            if (fails) break
             val uri = clip.getItemAt(i).uri
             if (method == "create_delete_request") rows.removeAll { it[FileColumns._ID] == ContentUris.parseId(uri) }
             if (method == "create_trash_request" || method == "create_favorite_request") change(uri, values!!)
