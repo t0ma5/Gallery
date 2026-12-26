@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -165,7 +167,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
             }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
-            Box(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
                 TopRow {
                     IconAction(R.drawable.ic_back, stringResource(R.string.back), onClose, Modifier.padding(start = 6.dp))
                     Caps(
@@ -202,6 +204,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                         )
                     }
                 }
+                JobRow(actions.running)
             }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) {
@@ -268,7 +271,7 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
         if (hasFailed) {
             // Its small picture may be behind it
             val plate = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 18.dp, vertical = 14.dp)
-            Caps(stringResource(R.string.cant_show), plate, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.cant_show), plate, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         video?.let { uri ->
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

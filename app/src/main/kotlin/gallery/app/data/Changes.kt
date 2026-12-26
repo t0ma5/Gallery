@@ -14,7 +14,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import android.util.Log
+import androidx.annotation.PluralsRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.exifinterface.media.ExifInterface
+import gallery.app.R
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -54,10 +60,35 @@ fun Photo.canLoseLocation() = canTurn() || canCleanVideo()
 
 fun Photo.canLoseEverything() = mime == "image/jpeg" || canCleanVideo()
 
+// A change of many files, which can take minutes. text: the plural for "Copying 3 of 40".
+// canStop = false: half of it would be worse than none or all
+class FileJob(@param:PluralsRes val text: Int, val canStop: Boolean = true) {
+    var total by mutableIntStateOf(0)
+        internal set
+    var done by mutableIntStateOf(0)
+        internal set
+
+    // The file it is at is finished first
+    var isStopping by mutableStateOf(false)
+        private set
+
+    // It ended before all files had their turn
+    val wasStopped get() = isStopping && done < total
+
+    fun stop() {
+        if (canStop) isStopping = true
+    }
+}
+
 class Changes(private val context: Context, private val library: Library, private val tags: Tags) {
     private val resolver = context.contentResolver
     private val one = Mutex()
     private var waiting: CompletableDeferred<Boolean>? = null
+    private val jobs = Mutex()
+
+    // What the pages show
+    var running by mutableStateOf<FileJob?>(null)
+        private set
 
     val seesAll get() = library.seesAll
 
@@ -124,14 +155,38 @@ class Changes(private val context: Context, private val library: Library, privat
     }
 
     // Returns how many were changed; null when the user said no
-    suspend fun edit(photos: List<Photo>, change: (Photo) -> Boolean): Int? {
+    suspend fun edit(photos: List<Photo>, job: FileJob? = null, change: (Photo) -> Boolean): Int? {
         val allowed = if (seesAll) photos else ask(photos) { MediaStore.createWriteRequest(resolver, it) }
         if (allowed.isEmpty()) {
             return null
         }
-        val count = withContext(Dispatchers.IO) { allowed.count { attempt { change(it) } } }
+        val count = each(allowed, job, change)
         library.refresh()
         return count
+    }
+
+    // Returns for how many it worked. Jobs wait for each other: two at once could change the same file.
+    private suspend fun each(photos: List<Photo>, job: FileJob?, change: (Photo) -> Boolean): Int {
+        if (job == null) {
+            return withContext(Dispatchers.IO) { photos.count { attempt { change(it) } } }
+        }
+        return jobs.withLock {
+            job.total = photos.size
+            running = job
+            try {
+                withContext(Dispatchers.IO) {
+                    var count = 0
+                    for (photo in photos) {
+                        if (job.isStopping) break
+                        if (attempt { change(photo) }) count++
+                        job.done++
+                    }
+                    count
+                }
+            } finally {
+                running = null
+            }
+        }
     }
 
     private fun attempt(change: () -> Boolean): Boolean = try {
@@ -148,7 +203,7 @@ class Changes(private val context: Context, private val library: Library, privat
         false
     }
 
-    suspend fun move(photos: List<Photo>, place: Place): Int? = edit(photos) { photo ->
+    suspend fun move(photos: List<Photo>, place: Place): Int? = edit(photos, FileJob(R.plurals.moving)) { photo ->
         val isMoved = if (photo.volume == place.volume) {
             resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, place.path) }, null) > 0
         } else {
@@ -185,7 +240,7 @@ class Changes(private val context: Context, private val library: Library, privat
         if (isSame) return FolderResult.FAILED
         // The .nomedia file would stay behind, and every gallery would show them
         if (inside.any { it.isNoMedia }) return FolderResult.FAILED
-        val count = edit(inside) { photo ->
+        val count = edit(inside, FileJob(R.plurals.moving, canStop = false)) { photo ->
             val path = new + photo.path.removePrefix(old)
             val isMoved = resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null) > 0
             if (isMoved) tags.moved(photo, path = path)
@@ -200,7 +255,7 @@ class Changes(private val context: Context, private val library: Library, privat
     }
 
     suspend fun copy(photos: List<Photo>, place: Place): Int {
-        val count = withContext(Dispatchers.IO) { photos.count { attempt { copyOne(it, place) != null } } }
+        val count = each(photos, FileJob(R.plurals.copying)) { copyOne(it, place) != null }
         library.refresh()
         return count
     }

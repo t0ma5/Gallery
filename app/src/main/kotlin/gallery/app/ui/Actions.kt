@@ -57,6 +57,7 @@ import androidx.print.PrintHelper
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Clip
+import gallery.app.data.FileJob
 import gallery.app.data.Folder
 import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
@@ -152,9 +153,12 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     var showsLarge by mutableStateOf(false)
     val sharesClean get() = app.settings.cleanShare
     private val changes get() = app.changes
+    val running get() = changes.running
 
     private fun text(id: Int) = context.getString(id)
     private fun count(id: Int, count: Int) = context.resources.getQuantityString(id, count, count)
+
+    private fun stopped(job: FileJob) = context.getString(R.string.stopped, job.done, job.total)
 
     // Goes on when the screen is left or rotated
     private fun work(block: suspend () -> Unit) {
@@ -314,8 +318,10 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun clean(photos: List<Photo>, everything: Boolean) = work {
         val can = photos.filter { if (everything) it.canLoseEverything() else it.canLoseLocation() }
-        val folder = File(app.cacheDir, "clean").apply { mkdirs() }
-        val done = if (can.isEmpty()) 0 else app.changes.edit(can) { photo ->
+        // One of its own: another one may wait for this to end
+        val folder = File(app.cacheDir, "clean/${System.nanoTime()}").apply { mkdirs() }
+        val job = FileJob(R.plurals.cleaning)
+        val done = if (can.isEmpty()) 0 else app.changes.edit(can, job) { photo ->
             if (photo.isVideo) {
                 app.changes.cleanVideo(photo.uri, everything)
             } else if (everything) {
@@ -326,18 +332,31 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
             }
         } ?: return@work
         withContext(Dispatchers.IO) { folder.deleteRecursively() }
-        messages.show(if (done == photos.size) count(R.plurals.cleaned, done) else text(R.string.not_all_cleaned))
+        messages.show(
+            when {
+                job.wasStopped -> stopped(job)
+                done == photos.size -> count(R.plurals.cleaned, done)
+                else -> text(R.string.not_all_cleaned)
+            },
+        )
     }
 
     fun makeSmaller(photos: List<Photo>, quality: Int) = work {
         val jpegs = photos.filter { it.mime == "image/jpeg" }
         var saved = 0L
-        val done = if (jpegs.isEmpty()) 0 else app.changes.edit(jpegs) { photo ->
+        val job = FileJob(R.plurals.shrinking)
+        val done = if (jpegs.isEmpty()) 0 else app.changes.edit(jpegs, job) { photo ->
             val bytes = JpegOptim.optimize(app, app.changes, photo, quality)
             saved += bytes ?: 0
             bytes != null
         } ?: return@work
-        messages.show(if (done == 0) text(R.string.not_changed) else context.getString(R.string.saved_bytes, sizeName(saved)))
+        messages.show(
+            when {
+                job.wasStopped -> stopped(job)
+                done == 0 -> text(R.string.not_changed)
+                else -> context.getString(R.string.saved_bytes, sizeName(saved))
+            },
+        )
     }
 
     fun print(photo: Photo) = work {

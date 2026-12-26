@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -303,6 +304,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
             if (library.access == Access.SOME && !inBin) {
                 OnlySome(library)
             }
+            JobRow(actions.running)
             if (folder == null && !inBin && !inHidden && search == null && chosen.isEmpty()) {
                 Tabs(
                     listOf(
@@ -330,6 +332,8 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                             inHidden -> R.string.no_hidden
                             !search.isNullOrBlank() -> R.string.nothing_found
                             folder != null -> R.string.no_favorites
+                            where == Where.FAVORITES -> R.string.no_favorites_yet
+                            where == Where.VIDEOS -> R.string.no_videos
                             else -> R.string.no_photos
                         },
                     ),
@@ -574,7 +578,8 @@ private fun AskAllFiles(actions: PhotoActions, onNotNow: () -> Unit) {
             Text(stringResource(R.string.all_files_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.all_files_text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.size(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Below each other with large text
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LineButton(stringResource(R.string.not_now), onNotNow)
                 LineButton(stringResource(R.string.open_settings), actions::askAllFiles, strong = true)
             }

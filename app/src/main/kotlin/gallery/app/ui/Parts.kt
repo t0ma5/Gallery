@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,10 +53,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.toggleableState
@@ -63,8 +68,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import gallery.app.R
+import gallery.app.data.FileJob
+import kotlinx.coroutines.delay
 
 val SidePadding = 20.dp
 
@@ -193,9 +201,45 @@ fun Banner(data: SnackbarData) {
             Text(data.visuals.message, Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
             data.visuals.actionLabel?.let { label ->
                 Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { data.performAction() }.padding(horizontal = 16.dp), Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelLarge)
+                    // The space between letters is for capitals
+                    Text(label, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp))
                 }
             }
+        }
+    }
+}
+
+// Below the top row while many files are changed. Not a message: those go away and replace each other.
+@Composable
+fun JobRow(job: FileJob?) {
+    if (job == null) return
+    // Most are done at once, and it would only flash
+    var isLong by remember(job) { mutableStateOf(false) }
+    LaunchedEffect(job) {
+        delay(500)
+        isLong = true
+    }
+    if (!isLong) return
+    val colors = MaterialTheme.colorScheme
+    val part = if (job.total > 0) job.done.toFloat() / job.total else 0f
+    // With a single file nobody knows how far it is
+    val progress = if (job.total > 1) ProgressBarRangeInfo(part, 0f..1f) else ProgressBarRangeInfo.Indeterminate
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min = 48.dp).padding(start = SidePadding, end = SidePadding - 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (job.isStopping) stringResource(R.string.stopping) else pluralStringResource(job.text, job.total, (job.done + 1).coerceAtMost(job.total), job.total),
+                Modifier.weight(1f).semantics { progressBarRangeInfo = progress },
+                colors.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (job.canStop && job.total > 1 && !job.isStopping) {
+                Box(Modifier.clickable(role = Role.Button, onClick = job::stop).heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
+                    Caps(stringResource(R.string.cancel))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outlineVariant)) {
+            Box(Modifier.fillMaxWidth(part).height(2.dp).background(colors.onSurface))
         }
     }
 }

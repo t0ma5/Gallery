@@ -20,6 +20,8 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import java.io.File
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 // Stands in for Android's media index
 class FakeMedia : ContentProvider() {
@@ -92,8 +94,13 @@ class FakeMedia : ContentProvider() {
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = if (rows.removeAll { it[FileColumns._ID] == ContentUris.parseId(uri) }) 1 else 0
 
+    // A phone with a slow card: each move to another folder waits for a permit
+    @Volatile
+    var slowly: Semaphore? = null
+
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int {
-        change(uri, values!!)
+        if (values!!.containsKey(FileColumns.RELATIVE_PATH)) slowly?.tryAcquire(20, TimeUnit.SECONDS)
+        change(uri, values)
         return 1
     }
 

@@ -2,7 +2,6 @@
 package gallery.app.ui
 
 import android.graphics.Bitmap
-import android.text.format.Formatter
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -63,6 +62,7 @@ import gallery.app.data.compress
 import gallery.app.data.findDuplicates
 import gallery.app.data.isHidden
 import gallery.app.data.readSource
+import gallery.app.data.sizeName
 import gallery.app.data.tagsIn
 import gallery.app.data.thumb
 import gallery.app.data.trimVideo
@@ -118,7 +118,7 @@ fun DuplicatesScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit
             left.isEmpty() -> Empty(stringResource(R.string.no_duplicates))
             else -> {
                 Text(
-                    pluralStringResource(R.plurals.duplicates_sum, toDelete.size, toDelete.size, Formatter.formatShortFileSize(app, toDelete.sumOf { it.size })),
+                    pluralStringResource(R.plurals.duplicates_sum, toDelete.size, toDelete.size, sizeName(toDelete.sumOf { it.size })),
                     Modifier.padding(horizontal = SidePadding).padding(bottom = 12.dp),
                     MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,

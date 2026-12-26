@@ -61,6 +61,26 @@
         <item quantity="other">%1$,d items copied to %2$s.</item>
     </plurals>
 
+    <!-- While it goes on: which one, of how many -->
+    <plurals name="copying">
+        <item quantity="one">Copying one item</item>
+        <item quantity="other">Copying %1$,d of %2$,d</item>
+    </plurals>
+    <plurals name="moving">
+        <item quantity="one">Moving one item</item>
+        <item quantity="other">Moving %1$,d of %2$,d</item>
+    </plurals>
+    <plurals name="cleaning">
+        <item quantity="one">Removing details</item>
+        <item quantity="other">Removing details from %1$,d of %2$,d</item>
+    </plurals>
+    <plurals name="shrinking">
+        <item quantity="one">Making it smaller</item>
+        <item quantity="other">Making %1$,d of %2$,d smaller</item>
+    </plurals>
+    <string name="stopping">Stopping after this one</string>
+    <string name="stopped">Stopped after %1$,d of %2$,d</string>
+
     <plurals name="moved_to_bin">
         <item quantity="one">Moved to the bin</item>
         <item quantity="other">%,d moved to the bin</item>
@@ -284,6 +304,8 @@
     <string name="choose_more">Choose more</string>
 
     <string name="no_photos">No photos yet</string>
+    <string name="no_favorites_yet">No favorites yet</string>
+    <string name="no_videos">No videos yet</string>
     <string name="photo_label">Photo, %1$s</string>
     <string name="video_label">Video, %1$s, %2$s</string>
     <plurals name="items">

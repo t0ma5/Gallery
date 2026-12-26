@@ -1,7 +1,6 @@
 // What takes the most room, to look at and to delete
 package gallery.app.ui
 
-import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,7 +76,7 @@ fun LargeFilesScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit
                 return@ToolScreen
             }
             Text(
-                if (toDelete.isEmpty()) stringResource(R.string.large_note) else stringResource(R.string.large_sum, toDelete.size, Formatter.formatShortFileSize(app, toDelete.sumOf { it.size })),
+                if (toDelete.isEmpty()) stringResource(R.string.large_note) else stringResource(R.string.large_sum, toDelete.size, sizeName(toDelete.sumOf { it.size })),
                 Modifier.padding(horizontal = SidePadding).padding(bottom = 12.dp),
                 MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,

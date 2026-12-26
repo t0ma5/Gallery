@@ -718,7 +718,7 @@ private fun ZoomRow(look: Look, hint: String, onWhole: () -> Unit) {
                 Caps(stringResource(R.string.whole_photo, zoom), style = MaterialTheme.typography.labelSmall)
             }
         } else {
-            Caps(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

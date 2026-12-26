@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
 import gallery.app.data.Place
 import gallery.app.data.isHidden
+import java.util.concurrent.Semaphore
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -313,5 +314,62 @@ class ChangesTest : ScreenTest() {
         waitFor(5_000) { count != null }
         assertEquals(0, count)
         assertEquals(22, media.rows.size)
+    }
+
+    @Test
+    fun `moving many shows how far it is and can be stopped`() {
+        waitForPhotos()
+        val slow = Semaphore(0)
+        media.slowly = slow
+        button("Folders").performClick()
+        rule.onNodeWithText("Screenshots").performClick()
+        longPress("Photo, Screenshot_0.png")
+        menu("Select all")
+        menu("Move to folder")
+        rule.onNodeWithText("Camera").performClick()
+        waitFor(5_000) { app.changes.running != null }
+        slow.release(2)
+        waitFor(5_000) { app.changes.running?.done == 2 }
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Moving 3 of 5").assertIsDisplayed()
+        picture("job")
+        button("Cancel").performClick()
+        rule.onNodeWithText("Stopping after this one").assertIsDisplayed()
+        // The one it is at is finished, the others stay
+        slow.release(10)
+        waitFor(5_000) { app.changes.running == null }
+        waitFor(5_000) { rule.onAllNodesWithText("3 items moved to Camera. The others stayed where they were.").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Stopping after this one").assertDoesNotExist()
+        assertEquals(2, media.rows.count { it[MediaColumns.RELATIVE_PATH] == "Pictures/Screenshots/" })
+    }
+
+    @Test
+    fun `long jobs wait for each other, and the viewer shows them too`() {
+        waitForPhotos()
+        val slow = Semaphore(0)
+        media.slowly = slow
+        val photos = app.library.photos!!
+        val screenshots = photos.filter { it.folder == "Screenshots" }
+        val camera = photos.filter { it.name == "IMG_5.jpg" }
+        val counts = ArrayList<Int?>()
+        inApp { counts += app.changes.move(screenshots, Place(camera[0].volume, "Pictures/One/")) }
+        inApp { counts += app.changes.move(camera, Place(camera[0].volume, "Pictures/Two/")) }
+        waitFor(5_000) { app.changes.running != null }
+        assertEquals(5, app.changes.running?.total)
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Moving 1 of 5").assertIsDisplayed()
+        picture("job-viewer")
+        slow.release(5)
+        waitFor(5_000) { app.changes.running?.total == 1 }
+        assertEquals(listOf<Int?>(5), counts)
+        rule.mainClock.advanceTimeBy(600)
+        // Nothing to stop in a single one
+        rule.onNodeWithText("Moving one item").assertIsDisplayed()
+        rule.onNodeWithText("Cancel").assertDoesNotExist()
+        slow.release()
+        waitFor(5_000) { counts.size == 2 }
+        assertEquals(listOf<Int?>(5, 1), counts)
+        assertEquals(null, app.changes.running)
     }
 }

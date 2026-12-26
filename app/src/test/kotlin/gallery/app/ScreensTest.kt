@@ -2,6 +2,7 @@ package gallery.app
 
 import android.app.KeyguardManager
 import android.os.SystemClock
+import android.provider.MediaStore.MediaColumns
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -265,5 +266,17 @@ class ScreensTest : ScreenTest() {
         media.changed()
         waitForPhotos(22)
         rule.onNodeWithContentDescription("Photo, New.jpg").assertIsDisplayed()
+    }
+
+    @Test
+    fun `no favorites and no videos say so`() {
+        media.rows.removeAll { it[MediaColumns.MIME_TYPE] == "video/mp4" }
+        media.rows.forEach { it[MediaColumns.IS_FAVORITE] = 0 }
+        media.changed()
+        waitForPhotos(20)
+        button("Favorites").performClick()
+        rule.onNodeWithText("No favorites yet").assertIsDisplayed()
+        button("Videos").performClick()
+        rule.onNodeWithText("No videos yet").assertIsDisplayed()
     }
 }
