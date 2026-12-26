@@ -29,6 +29,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -84,7 +86,10 @@ class Changes(private val context: Context, private val library: Library, privat
     private val resolver = context.contentResolver
     private val one = Mutex()
     private var waiting: CompletableDeferred<Boolean>? = null
-    private val writing = Any()
+
+    // One file at a time in the whole app: two that read a photo and write it back would undo or damage each other's work.
+    // Fair, or a single change would have to wait until a long job is done.
+    private val writing = ReentrantLock(true)
 
     // What the pages show, the oldest first
     var running by mutableStateOf(emptyList<FileJob>())
@@ -166,15 +171,26 @@ class Changes(private val context: Context, private val library: Library, privat
         unfinished = Unfinished.find(context)
     }
 
-    // Those of them that are broken. Once: what is not put back then has to wait for the next start.
-    suspend fun findBroken(): List<Unfinished> {
+    // Those of them that are broken, until the user has answered
+    var broken by mutableStateOf(emptyList<Unfinished>())
+        private set
+
+    suspend fun findBroken() {
         val all = unfinished
         unfinished = emptyList()
-        return withContext(Dispatchers.IO) { all.filter { synchronized(writing) { it.isBroken(resolver, this@Changes) } } }
+        broken = withContext(Dispatchers.IO) { all.filter { writing.withLock { it.isBroken(resolver, this@Changes) } } }
     }
 
-    // Returns how many are as they were before; null when the user said no
-    suspend fun putBack(broken: List<Unfinished>): Int? {
+    // They are asked about again at the next start, but not for ever
+    fun leaveBroken() {
+        broken.filter { it.isOld }.forEach { it.forget() }
+        broken = emptyList()
+    }
+
+    // Returns whether all are as they were before; null when the user said no
+    suspend fun putBack(): Boolean? {
+        val broken = this.broken
+        this.broken = emptyList()
         val allowed = if (seesAll) broken else broken.take(askFor(broken.map { it.uri }) { MediaStore.createWriteRequest(resolver, it) })
         if (allowed.isEmpty()) {
             return null
@@ -182,13 +198,16 @@ class Changes(private val context: Context, private val library: Library, privat
         val count = withContext(Dispatchers.IO) {
             allowed.count { photo ->
                 attempt {
-                    synchronized(writing) { photo.putBack(resolver) }
-                    true
+                    writing.withLock {
+                        // It may have changed since the user was asked
+                        if (photo.isBroken(resolver, this@Changes)) photo.putBack(resolver)
+                        photo.isDone
+                    }
                 }
             }
         }
         library.refresh()
-        return count
+        return count == broken.size
     }
 
     // Returns how many were changed; null when the user said no
@@ -197,16 +216,18 @@ class Changes(private val context: Context, private val library: Library, privat
         if (allowed.isEmpty()) {
             return null
         }
-        // One file at a time in the whole app: two that read a photo and write it back would undo or damage each other's work
-        val count = each(allowed, job) { synchronized(writing) { change(it) } }
+        val count = each(allowed, job) { photo ->
+            // It may have been stopped while this waited
+            writing.withLock { if (job?.isStopping == true) null else change(photo) }
+        }
         library.refresh()
         return count
     }
 
-    // Returns for how many it worked
-    private suspend fun each(photos: List<Photo>, job: FileJob?, change: (Photo) -> Boolean): Int {
+    // Returns for how many it worked. change: null when it was stopped before this one.
+    private suspend fun each(photos: List<Photo>, job: FileJob?, change: (Photo) -> Boolean?): Int {
         if (job == null) {
-            return withContext(Dispatchers.IO) { photos.count { attempt { change(it) } } }
+            return withContext(Dispatchers.IO) { photos.count { attempt { change(it) == true } } }
         }
         job.total = photos.size
         running += job
@@ -215,7 +236,14 @@ class Changes(private val context: Context, private val library: Library, privat
                 var count = 0
                 for (photo in photos) {
                     if (job.isStopping) break
-                    if (attempt { change(photo) }) count++
+                    var isSkipped = false
+                    val isDone = attempt {
+                        val result = change(photo)
+                        isSkipped = result == null
+                        result == true
+                    }
+                    if (isSkipped) break
+                    if (isDone) count++
                     job.done++
                 }
                 count
@@ -346,7 +374,11 @@ class Changes(private val context: Context, private val library: Library, privat
         true
     } ?: false
 
-    fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? = create(name, photo.mime, place, photo.taken) { output ->
+    // Not while the photo is being written. A video can take minutes and is never written over as a whole, so nobody waits for that.
+    fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? =
+        if (photo.isVideo) copyNow(photo, place, name) else writing.withLock { copyNow(photo, place, name) }
+
+    private fun copyNow(photo: Photo, place: Place, name: String): Uri? = create(name, photo.mime, place, photo.taken) { output ->
         val copied = openOriginal(photo.uri).use { it.copyTo(output) }
         if (photo.size in 1..<Long.MAX_VALUE && copied < photo.size) {
             throw IOException("Only $copied of ${photo.size} bytes")

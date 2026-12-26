@@ -63,7 +63,6 @@ import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
 import gallery.app.data.Photo
 import gallery.app.data.Place
-import gallery.app.data.Unfinished
 import gallery.app.data.canCleanVideo
 import gallery.app.data.canLoseEverything
 import gallery.app.data.canLoseLocation
@@ -134,7 +133,6 @@ sealed interface Ask {
     class Tag(val photos: List<Photo>) : Ask
     class RenameFolder(val folder: Folder) : Ask
     class MoveFolder(val folder: Folder) : Ask
-    class PutBack(val broken: List<Unfinished>) : Ask
 }
 
 // A screen on top of the others
@@ -194,14 +192,14 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     // Photos that broke when the app was closed. Android would ask without saying why, so the app tells it first.
     fun repair() = work {
-        val broken = changes.findBroken()
-        if (broken.isEmpty()) return@work
-        if (changes.seesAll) putBack(broken) else ask = Ask.PutBack(broken)
+        changes.findBroken()
+        if (changes.seesAll && changes.broken.isNotEmpty()) putBack()
     }
 
-    fun putBack(broken: List<Unfinished>) = work {
-        val done = changes.putBack(broken) ?: return@work
-        messages.show(if (done == broken.size) count(R.plurals.put_back_done, done) else text(R.string.not_put_back))
+    fun putBack() = work {
+        val count = changes.broken.size
+        val areBack = changes.putBack() ?: return@work
+        messages.show(if (areBack) count(R.plurals.put_back_done, count) else text(R.string.not_put_back))
     }
 
     fun favorite(photos: List<Photo>, on: Boolean) = work { changes.favorite(photos, on) }
@@ -357,15 +355,17 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     fun makeSmaller(photos: List<Photo>, quality: Int) = work {
         val jpegs = photos.filter { it.mime == "image/jpeg" }
         var saved = 0L
+        var smaller = 0
         val job = FileJob(R.plurals.shrinking)
         val done = if (jpegs.isEmpty()) 0 else app.changes.edit(jpegs, job) { photo ->
             val bytes = JpegOptim.optimize(app, app.changes, photo, quality)
             saved += bytes ?: 0
+            if (bytes != null && bytes > 0) smaller++
             bytes != null
         } ?: return@work
         messages.show(
             when {
-                job.wasStopped -> context.getString(R.string.stopped_smaller, done, job.total, sizeName(saved))
+                job.wasStopped -> context.getString(R.string.stopped_smaller, smaller, job.total, sizeName(saved))
                 done == 0 -> text(R.string.not_changed)
                 else -> context.getString(R.string.saved_bytes, sizeName(saved))
             },
@@ -561,16 +561,6 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
                 close()
             },
             danger = true,
-        )
-        is Ask.PutBack -> Question(
-            stringResource(R.string.put_back_title),
-            pluralStringResource(R.plurals.put_back_text, ask.broken.size, ask.broken.size),
-            stringResource(R.string.put_back),
-            close,
-            {
-                actions.putBack(ask.broken)
-                close()
-            },
         )
         is Ask.RenameFolder -> RenameFolderBox(ask.folder, close) {
             actions.renameFolder(ask.folder, it)

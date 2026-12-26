@@ -20,6 +20,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -156,8 +157,12 @@ class FakeMedia : ContentProvider() {
         return file
     }
 
+    // A card that can only be read
+    @Volatile
+    var isReadOnly = false
+
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(file(uri.lastPathSegment!!.toLong()), if ('w' in mode) ParcelFileDescriptor.parseMode("rwt".takeIf { mode == "w" } ?: mode) else ParcelFileDescriptor.MODE_READ_ONLY)
+        if (isReadOnly && 'w' in mode) throw FileNotFoundException("Read only") else ParcelFileDescriptor.open(file(uri.lastPathSegment!!.toLong()), if ('w' in mode) ParcelFileDescriptor.parseMode("rwt".takeIf { mode == "w" } ?: mode) else ParcelFileDescriptor.MODE_READ_ONLY)
 
     override fun openTypedAssetFile(uri: Uri, mimeTypeFilter: String, opts: Bundle?): AssetFileDescriptor =
         AssetFileDescriptor(openFile(uri, "r"), 0, AssetFileDescriptor.UNKNOWN_LENGTH)

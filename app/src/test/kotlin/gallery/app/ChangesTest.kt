@@ -22,13 +22,17 @@ import gallery.app.data.Photo
 import gallery.app.data.Place
 import gallery.app.data.Unfinished
 import gallery.app.data.isHidden
+import gallery.app.data.replaceContent
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -378,23 +382,26 @@ class ChangesTest : ScreenTest() {
     }
 
     @Test
-    fun `only one file is written at a time`() {
+    fun `only one file is written at a time, and a long job lets others in between`() {
         waitForPhotos()
         val photos = app.library.photos!!.take(5)
         val now = AtomicInteger()
         val most = AtomicInteger()
         var ended = 0
-        val change = { _: Photo ->
+        val order = ConcurrentLinkedQueue<String>()
+        fun change(who: String) = { _: Photo ->
+            order += who
             most.accumulateAndGet(now.incrementAndGet(), ::maxOf)
-            Thread.sleep(20)
+            Thread.sleep(50)
             now.decrementAndGet()
             true
         }
         // A job and an edit without one, such as turning
-        inApp { if (app.changes.edit(photos, FileJob(R.plurals.moving), change) == 5) ended++ }
-        inApp { if (app.changes.edit(photos, change = change) == 5) ended++ }
+        inApp { if (app.changes.edit(photos, FileJob(R.plurals.moving), change("job")) == 5) ended++ }
+        inApp { if (app.changes.edit(photos, change = change("other")) == 5) ended++ }
         waitFor(10_000) { ended == 2 }
         assertEquals(1, most.get())
+        assertTrue("$order", order.indexOf("other") < order.lastIndexOf("job"))
     }
 
     // As if Android had closed the app after some bytes of the new photo were written. Returns the photo as it was.
@@ -422,6 +429,11 @@ class ChangesTest : ScreenTest() {
         picture("repair")
         // Not now: it stays safe for the next start
         button("Cancel").performClick()
+        assertEquals(1_000, bytesOf("IMG_5.jpg").size)
+        assertEquals(2, kept)
+        // Until then nothing else is written into it, or the good copy would be of no use
+        val uri = app.library.photos!!.first { it.name == "IMG_5.jpg" }.uri
+        assertThrows(IOException::class.java) { replaceContent(app, app.changes, uri, File(app.cacheDir, "new.jpg")) }
         assertEquals(1_000, bytesOf("IMG_5.jpg").size)
         assertEquals(2, kept)
         rule.runOnUiThread { app.changes.findUnfinished() }
@@ -472,24 +484,34 @@ class ChangesTest : ScreenTest() {
         Unfinished.keep(app, app.changes, photo.uri, File(app.cacheDir, "small.jpg").apply { writeBytes(ByteArray(100)) })
         media.file(photo.id).writeBytes(before.copyOf(before.size - 500))
         rule.runOnUiThread { app.changes.findUnfinished() }
-        waitFor(5_000) { kept == 0 }
+        waitForText("The app was closed while it changed a photo. It is back as it was before.")
+        assertEquals(0, kept)
         assertArrayEquals(before, bytesOf("IMG_5.jpg"))
+    }
+
+    @Test
+    fun `a photo that can't be written stays as it is, without a copy`() {
+        waitForPhotos()
+        val before = bytesOf("IMG_5.jpg")
+        val uri = app.library.photos!!.first { it.name == "IMG_5.jpg" }.uri
+        media.isReadOnly = true
+        assertThrows(IOException::class.java) { replaceContent(app, app.changes, uri, File(app.cacheDir, "new.jpg").apply { writeBytes(ByteArray(100)) }) }
+        assertArrayEquals(before, bytesOf("IMG_5.jpg"))
+        assertEquals(0, kept)
     }
 
     @Test
     fun `nothing is kept when all goes well`() {
         waitForPhotos()
         val photo = app.library.photos!!.first { it.name == "IMG_5.jpg" }
-        var most = 0
+        val changes = app.changes
         var isDone = false
         inApp {
-            app.changes.edit(listOf(photo)) {
-                app.changes.changeExif(it.uri) { exif -> exif.setAttribute(ExifInterface.TAG_ARTIST, "Me") }.also { most = kept }
-            }
+            changes.edit(listOf(photo)) { changes.changeExif(it.uri) { exif -> exif.setAttribute(ExifInterface.TAG_ARTIST, "Me") } }
             isDone = true
         }
         waitFor(5_000) { isDone }
         assertEquals("Me", ExifInterface(media.file(photo.id)).getAttribute(ExifInterface.TAG_ARTIST))
-        assertEquals(0, most)
+        assertEquals(0, kept)
     }
 }

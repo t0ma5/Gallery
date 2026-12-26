@@ -6,6 +6,9 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore.MediaColumns
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
@@ -18,6 +21,7 @@ import java.util.zip.CRC32
 private val KeptFor = TimeUnit.DAYS.toMillis(30)
 
 private const val NOTE = ".txt"
+private const val DRAFT = ".new"
 
 // Not in the cache, which Android may empty
 private fun folderOf(context: Context) = File(context.noBackupFilesDir, "unfinished")
@@ -41,6 +45,22 @@ private fun sumOf(input: InputStream, most: Long = Long.MAX_VALUE): Sum = input.
 private fun nameOf(resolver: ContentResolver, uri: Uri): String? =
     resolver.query(uri, arrayOf(MediaColumns.DISPLAY_NAME), AlsoInBin, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
+// The names of its files too, not only what is in them
+private fun finish(folder: File) = try {
+    val file = Os.open(folder.path, OsConstants.O_RDONLY, 0)
+    try {
+        Os.fsync(file)
+    } finally {
+        Os.close(file)
+    }
+} catch (e: ErrnoException) {
+    Log.w("Gallery", "Can't sync $folder", e)
+    Unit
+} catch (e: RuntimeException) {
+    Log.w("Gallery", "Can't sync $folder", e)
+    Unit
+}
+
 // Really on the storage, not only on its way there
 private fun FileOutputStream.finish() {
     flush()
@@ -56,7 +76,8 @@ fun writeOver(resolver: ContentResolver, uri: Uri, from: File) {
 
 // before: the photo as it was. length and crc: of what was to be written.
 class Unfinished private constructor(val uri: Uri, private val name: String, private val before: File, private val note: File, private val length: Long, private val crc: Long) {
-    private val isOld get() = System.currentTimeMillis() - note.lastModified() > KeptFor
+    val isDone get() = !note.exists()
+    val isOld get() = System.currentTimeMillis() - note.lastModified() > KeptFor
 
     // The note goes first: without it the photo counts as complete
     fun forget() {
@@ -69,26 +90,30 @@ class Unfinished private constructor(val uri: Uri, private val name: String, pri
         forget()
     }
 
-    // Everything else is forgotten: writing had not begun, or was done, or somebody has changed the photo since
+    // Forgotten when writing had not begun or was done. When somebody has changed the photo since, it is only kept.
     fun isBroken(resolver: ContentResolver, changes: Changes): Boolean {
-        val isBroken = try {
+        try {
             // Android may have numbered its photos anew, and this one must not be written over another
             if (nameOf(resolver, uri) != name) throw IOException("$uri is not there")
             val now = sumOf(changes.openOriginal(uri))
-            when {
+            val isWhole = when {
                 // Without this permission Android blanks the place, and the sum is another one
-                now.length == length && (now.crc == crc || !changes.seesLocation) -> false
-                now.length == before.length() && now.crc == sumOf(before.inputStream()).crc -> false
-                // The second: the app was closed again while it was put back
-                else -> now.length <= length || now.length < before.length() && now.crc == sumOf(before.inputStream(), now.length).crc
+                now.length == length && (now.crc == crc || !changes.seesLocation) -> true
+                now.length == before.length() && now.crc == sumOf(before.inputStream()).crc -> true
+                else -> false
             }
+            if (isWhole) {
+                forget()
+                return false
+            }
+            // The second: the app was closed again while it was put back
+            if (now.length <= length || now.length < before.length() && now.crc == sumOf(before.inputStream(), now.length).crc) return true
+            throw IOException("$uri is another photo now")
         } catch (e: IOException) {
             return cantTell(e)
         } catch (e: RuntimeException) {
             return cantTell(e)
         }
-        if (!isBroken) forget()
-        return isBroken
     }
 
     private fun cantTell(e: Exception): Boolean {
@@ -101,8 +126,10 @@ class Unfinished private constructor(val uri: Uri, private val name: String, pri
         // Before the first byte of the photo is touched
         fun keep(context: Context, changes: Changes, uri: Uri, content: File): Unfinished {
             val folder = folderOf(context).apply { mkdirs() }
+            // It would be the broken one that is kept, and later nobody knew which copy is the good one
+            if (notesIn(folder).any { it.uri == uri && it.isBroken(context.contentResolver, changes) }) throw IOException("$uri has to be put back first")
             val before = File.createTempFile("photo", null, folder)
-            val draft = File(folder, before.name + ".new")
+            val draft = File(folder, before.name + DRAFT)
             val note = File(folder, before.name + NOTE)
             var isDone = false
             try {
@@ -119,6 +146,7 @@ class Unfinished private constructor(val uri: Uri, private val name: String, pri
                     it.finish()
                 }
                 if (!draft.renameTo(note)) throw IOException("Can't write $note")
+                finish(folder)
                 isDone = true
                 return Unfinished(uri, name, before, note, sum.length, sum.crc)
             } finally {
@@ -131,12 +159,18 @@ class Unfinished private constructor(val uri: Uri, private val name: String, pri
 
         // Only when the app starts: later there are also those that are being written right now
         fun find(context: Context): List<Unfinished> {
-            val files = folderOf(context).listFiles().orEmpty()
-            val found = files.filter { it.name.endsWith(NOTE) }.mapNotNull(::read)
+            val folder = folderOf(context)
+            // After a power loss it may still have its first name, though writing the photo had begun
+            for (draft in folder.listFiles().orEmpty()) {
+                if (draft.name.endsWith(DRAFT)) draft.renameTo(File(draft.path.removeSuffix(DRAFT) + NOTE))
+            }
+            val found = notesIn(folder)
             val known = found.flatMapTo(HashSet()) { listOf(it.note, it.before) }
-            files.filter { it !in known }.forEach { it.delete() }
+            folder.listFiles().orEmpty().filter { it !in known }.forEach { it.delete() }
             return found
         }
+
+        private fun notesIn(folder: File) = folder.listFiles().orEmpty().filter { it.name.endsWith(NOTE) }.mapNotNull(::read)
 
         private fun read(note: File): Unfinished? {
             val lines = try {

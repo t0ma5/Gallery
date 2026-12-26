@@ -105,22 +105,27 @@ private suspend fun saveTurned(changes: Changes, photo: Photo, edit: Edit, isCop
 private suspend fun savePixels(context: Context, changes: Changes, photo: Photo, edit: Edit, painter: Painter, isCopy: Boolean): SaveResult {
     val mime = outputMime(photo.mime)
     val folder = File(context.cacheDir, "edit").apply { mkdirs() }
-    val result = File(folder, "result")
+    // One of its own: another photo may be saved at the same time
+    val result = File.createTempFile("result", null, folder)
     try {
         withContext(Dispatchers.Default) {
             val source = readSource(context, photo.uri, photo.mime)
             val image = render(source, edit, painter)
             result.outputStream().use { compress(image, mime, it) }
-            keepDetails(changes, photo, result)
         }
         if (isCopy) {
             val uri = withContext(Dispatchers.IO) {
+                keepDetails(changes, photo, result)
                 changes.create(newName(photo, "edited", formatOf(mime).second), mime, placeBeside(photo, changes.seesAll), photo.taken) { output -> result.inputStream().use { it.copyTo(output) } }
             }
             changes.refresh()
             return if (uri != null) SaveResult.SAVED else SaveResult.FAILED
         }
-        return resultOf(changes.edit(listOf(photo)) { replaceContent(context, changes, it.uri, result) })
+        return resultOf(changes.edit(listOf(photo)) {
+            // Only now: its place may have been removed while this waited
+            keepDetails(changes, photo, result)
+            replaceContent(context, changes, it.uri, result)
+        })
     } finally {
         result.delete()
     }
@@ -138,13 +143,9 @@ fun replaceContent(context: Context, changes: Changes, uri: Uri, content: File):
     val before = Unfinished.keep(context, changes, uri, content)
     try {
         writeOver(resolver, uri, content)
-    } catch (e: IOException) {
-        // If this goes wrong too, it is tried again at the next start
-        before.putBack(resolver)
-        throw e
-    } catch (e: RuntimeException) {
-        // It was not allowed, so nothing was written
-        before.forget()
+    } catch (e: Exception) {
+        // Maybe nothing was written. If this goes wrong too, it is tried again at the next start.
+        if (before.isBroken(resolver, changes)) before.putBack(resolver)
         throw e
     }
     before.forget()

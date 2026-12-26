@@ -208,6 +208,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val everything = library.photos ?: return
     val hasUnfinished = pick == null && app.changes.unfinished.isNotEmpty()
     LaunchedEffect(hasUnfinished) { if (hasUnfinished) actions.repair() }
+    val broken = app.changes.broken.size
+    if (pick == null && broken > 0 && !library.seesAll) {
+        Question(
+            stringResource(R.string.put_back_title), pluralStringResource(R.plurals.put_back_text, broken, broken), stringResource(R.string.put_back),
+            app.changes::leaveBroken, actions::putBack,
+        )
+    }
     val hidden = settings.hidden
     val noMedia = library.noMedia
     val known = remember(everything, noMedia, pick) {
