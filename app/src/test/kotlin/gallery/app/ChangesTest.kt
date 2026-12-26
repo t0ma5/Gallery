@@ -82,6 +82,25 @@ class ChangesTest : ScreenTest() {
     }
 
     @Test
+    fun `it says so when Android can't delete`() {
+        waitForPhotos()
+        media.refuses = true
+        longPress("Photo, IMG_5.jpg")
+        rule.onNodeWithContentDescription("Delete").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("What could not be deleted is still there").assertIsDisplayed()
+        assertEquals(21, app.library.photos?.size)
+        // Whoever says no knows it
+        media.refuses = false
+        rule.runOnUiThread { app.changes.launch = { app.changes.answer(false) } }
+        waitFor(20_000) { rule.onAllNodesWithText("What could not be deleted is still there").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription("Delete").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("What could not be deleted is still there").assertDoesNotExist()
+        assertEquals(0, column("IMG_5.jpg", MediaColumns.IS_TRASHED))
+    }
+
+    @Test
     fun `dragging chooses everything in between`() {
         waitForPhotos()
         val other = rule.onNodeWithContentDescription("Photo, IMG_2.jpg").fetchSemanticsNode().boundsInRoot.center

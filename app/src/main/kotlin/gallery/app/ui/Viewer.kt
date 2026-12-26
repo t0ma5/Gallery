@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -69,7 +70,6 @@ import gallery.app.data.canCleanVideo
 import gallery.app.data.canLoseLocation
 import gallery.app.data.picture
 import gallery.app.data.thumb
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -110,8 +110,9 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
     LaunchedEffect(photo.id) { onShown(photo) }
     SystemBars(showBars)
     WideColors()
+    // Trimming and editing are pages on top of this one
+    val isCovered = actions.open != null
     if (isPlaying) {
-        KeepScreenOn()
         val dragged by pager.interactionSource.collectIsDraggedAsState()
         LaunchedEffect(dragged) { if (dragged) isPlaying = false }
         LaunchedEffect(Unit) {
@@ -125,7 +126,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
     }
 
     Box(
-        Modifier
+        (if (isPlaying) Modifier.keepScreenOn() else Modifier)
             .fillMaxSize()
             .graphicsLayer { alpha = 1f - (abs(down.value) / size.height).coerceIn(0f, 0.7f) }
             .background(MaterialTheme.colorScheme.background)
@@ -161,9 +162,9 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
             val item = photos[page]
             val isShown = pager.settledPage == page
             if (item.isVideo) {
-                VideoPage(item, isShown, showBars, settings.muted, settings.repeatVideos, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
+                VideoPage(item, isShown, isCovered, showBars, settings.muted, settings.repeatVideos, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
             } else {
-                PhotoPage(item, isShown, showBars, settings, toggle, { motion = item.id to it }) { actions.open = Open.Panorama(item) }
+                PhotoPage(item, isShown && !isCovered, showBars, settings, toggle, { motion = item.id to it }) { actions.open = Open.Panorama(item) }
             }
         }
         AnimatedVisibility(showBars, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
@@ -241,6 +242,8 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
         }
     }
     var video by remember(photo.id) { mutableStateOf<Uri?>(null) }
+    var isTaking by remember(photo.id) { mutableStateOf(false) }
+    val isStillShown by rememberUpdatedState(isShown)
     val scope = rememberCoroutineScope()
     var hasFailed by remember(photo.uri, photo.modified) { mutableStateOf(false) }
     LaunchedEffect(isShown, extras) {
@@ -283,10 +286,14 @@ private fun PhotoPage(photo: Photo, isShown: Boolean, showBars: Boolean, setting
             OverPhoto(stringResource(R.string.look_around), Modifier.align(Alignment.BottomCenter), onPanorama)
         } else if (found != null && video == null && showBars && isShown) {
             OverPhoto(stringResource(R.string.play_motion), Modifier.align(Alignment.BottomCenter)) {
-                scope.launch {
-                    // Always the same file: only one can play at a time
-                    val file = File(context.cacheDir, "motion/clip.mp4")
-                    video = withContext(Dispatchers.IO) { MotionPhoto.extract(context, photo.uri, found, file) }?.toUri()
+                if (!isTaking) {
+                    isTaking = true
+                    scope.launch {
+                        val file = withContext(Dispatchers.IO) { MotionPhoto.takeOut(context, photo.uri, found) }
+                        isTaking = false
+                        // Swiped away meanwhile: it would play where nobody sees it
+                        if (isStillShown) video = file?.toUri()
+                    }
                 }
             }
         }
@@ -305,15 +312,6 @@ private fun OverPhoto(text: String, modifier: Modifier, onClick: () -> Unit) {
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Caps(text, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun KeepScreenOn() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
     }
 }
 

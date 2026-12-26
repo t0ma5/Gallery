@@ -57,6 +57,7 @@ import androidx.print.PrintHelper
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Clip
+import gallery.app.data.Done
 import gallery.app.data.FileJob
 import gallery.app.data.Folder
 import gallery.app.data.FolderResult
@@ -165,16 +166,20 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
 
     fun toBin(photos: List<Photo>) = work {
         val done = changes.toBin(photos)
-        if (done.isNotEmpty()) {
-            messages.show(count(R.plurals.moved_to_bin, done.size)) { restore(done) }
-        }
+        tell(done, R.plurals.moved_to_bin, R.string.not_deleted) { restore(done.photos) }
     }
 
     fun restore(photos: List<Photo>) = work {
-        val done = changes.restore(photos)
-        if (done.isNotEmpty()) {
-            messages.show(count(R.plurals.restored, done.size))
-        }
+        tell(changes.restore(photos), R.plurals.restored, R.string.not_restored)
+    }
+
+    // Nothing at all when the user said no to Android: they know it
+    private fun tell(done: Done, sum: Int, failed: Int, undo: (() -> Unit)? = null) {
+        val message = listOfNotNull(
+            count(sum, done.photos.size).takeIf { done.photos.isNotEmpty() },
+            text(failed).takeIf { done.hasFailed },
+        ).joinToString(". ")
+        if (message.isNotEmpty()) messages.show(message, undo.takeIf { done.photos.isNotEmpty() })
     }
 
     // Android asks by itself, unless it was told not to or the app has access to all files
@@ -184,10 +189,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     }
 
     fun deleteForever(photos: List<Photo>) = work {
-        val done = changes.delete(photos)
-        if (done.isNotEmpty()) {
-            messages.show(count(R.plurals.deleted, done.size))
-        }
+        tell(changes.delete(photos), R.plurals.deleted, R.string.not_deleted)
     }
 
     // Photos that broke when the app was closed. Android would ask without saying why, so the app tells it first.
@@ -202,7 +204,7 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         messages.show(if (areBack) count(R.plurals.put_back_done, count) else text(R.string.not_put_back))
     }
 
-    fun favorite(photos: List<Photo>, on: Boolean) = work { changes.favorite(photos, on) }
+    fun favorite(photos: List<Photo>, on: Boolean) = work { if (changes.favorite(photos, on).hasFailed) messages.show(text(R.string.not_changed)) }
 
     fun turn(photos: List<Photo>, degrees: Int = 90) = work {
         val (can, not) = photos.partition { it.canTurn() }

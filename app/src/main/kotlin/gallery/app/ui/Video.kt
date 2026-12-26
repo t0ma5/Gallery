@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -59,6 +60,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
@@ -80,6 +82,8 @@ private val Sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContent
 fun VideoPage(
     video: Photo,
     isShown: Boolean,
+    // By a page on top of the viewer
+    isCovered: Boolean,
     showBars: Boolean,
     isMuted: Boolean,
     repeats: Boolean,
@@ -108,7 +112,7 @@ fun VideoPage(
                     isFast = false
                 }
             }
-            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast, repeats)
+            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast, repeats, isCovered)
         return
     }
     Box(Modifier.fillMaxSize().zoomable(zoom, onClick = { onTap() }).semantics { contentDescription = label }, Alignment.Center) {
@@ -140,6 +144,7 @@ fun VideoPlayer(
     // While a finger holds it
     isFast: Boolean = false,
     repeats: Boolean = false,
+    isCovered: Boolean = false,
     onEnd: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -154,6 +159,7 @@ fun VideoPlayer(
     var isPlaying by remember(uri) { mutableStateOf(true) }
     var hasFailed by remember(uri) { mutableStateOf(false) }
     var hasPicture by remember(uri) { mutableStateOf(false) }
+    var hasSound by remember(uri) { mutableStateOf(false) }
     var length by remember(uri) { mutableLongStateOf(photo?.duration ?: 0) }
     var place by rememberSaveable(uri) { mutableLongStateOf(0) }
     var speed by rememberSaveable(uri) { mutableFloatStateOf(1f) }
@@ -174,6 +180,10 @@ fun VideoPlayer(
                 isPlaying = playWhenReady
             }
 
+            override fun onTracksChanged(tracks: Tracks) {
+                hasSound = tracks.containsType(C.TRACK_TYPE_AUDIO)
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY && player.duration > 0) length = player.duration
                 if (state == Player.STATE_ENDED) {
@@ -191,11 +201,12 @@ fun VideoPlayer(
         player.prepare()
         onDispose { player.release() }
     }
-    LaunchedEffect(player, isMuted) {
+    LaunchedEffect(player, isMuted, hasSound) {
         player.volume = if (isMuted) 0f else 1f
-        // A muted video must not stop the music that is playing
-        player.setAudioAttributes(Sound, !isMuted)
+        // A video that is muted or has no sound must not stop the music that is playing
+        player.setAudioAttributes(Sound, hasSound && !isMuted)
     }
+    LaunchedEffect(player, isCovered) { if (isCovered) player.pause() }
     LaunchedEffect(player, repeats) { player.repeatMode = if (repeats) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     LaunchedEffect(player, speed, isFast) { player.setPlaybackSpeed(if (isFast) 2f else speed) }
     LaunchedEffect(player, isPlaying) {
@@ -209,7 +220,7 @@ fun VideoPlayer(
         onStopOrDispose { player.pause() }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(if (isPlaying && !hasFailed) Modifier.fillMaxSize().keepScreenOn() else Modifier.fillMaxSize()) {
         Box(modifier.fillMaxSize().semantics { contentDescription = label }, Alignment.Center) {
             AndroidView({ TextureView(it) }, Modifier.aspectRatio(ratio.coerceIn(0.1f, 10f)), onRelease = { player.clearVideoTextureView(it) }, update = { player.setVideoTextureView(it) })
             if (!hasPicture && photo != null) {

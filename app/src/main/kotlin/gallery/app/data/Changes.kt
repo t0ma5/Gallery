@@ -82,6 +82,9 @@ class FileJob(@param:PluralsRes val text: Int, val canStop: Boolean = true) {
     }
 }
 
+// photos: those it worked for. hasFailed: Android could not do it for others, which is something else than a user who said no.
+class Done(val photos: List<Photo>, val hasFailed: Boolean)
+
 class Changes(private val context: Context, private val library: Library, private val tags: Tags) {
     private val resolver = context.contentResolver
     private val one = Mutex()
@@ -105,14 +108,22 @@ class Changes(private val context: Context, private val library: Library, privat
         waiting = null
     }
 
-    // Returns those for which it was allowed; "bin" and "favorite" are done by Android then
-    private suspend fun ask(photos: List<Photo>, request: (List<Uri>) -> PendingIntent): List<Photo> = photos.take(askFor(photos.map { it.uri }, request))
+    // How many it was allowed for, from the first on
+    private class Allowed(val count: Int, val hasFailed: Boolean)
 
-    // Returns how many of them, from the first on
-    private suspend fun askFor(uris: List<Uri>, request: (List<Uri>) -> PendingIntent): Int = one.withLock {
+    // "bin" and "favorite" are done by Android then
+    private suspend fun ask(photos: List<Photo>, request: (List<Uri>) -> PendingIntent): Done =
+        askFor(photos.map { it.uri }, request).let { Done(photos.take(it.count), it.hasFailed) }
+
+    private suspend fun askFor(uris: List<Uri>, request: (List<Uri>) -> PendingIntent): Allowed = one.withLock {
         var allowed = 0
+        var hasFailed = false
         for (part in uris.chunked(MOST_AT_ONCE)) {
-            val start = launch ?: break
+            val start = launch
+            if (start == null) {
+                hasFailed = true
+                break
+            }
             val answer = CompletableDeferred<Boolean>().also { waiting = it }
             try {
                 start(request(part).intentSender)
@@ -120,6 +131,7 @@ class Changes(private val context: Context, private val library: Library, privat
                 // For example a photo that is gone meanwhile
                 Log.w("Gallery", "Android refused the request", e)
                 waiting = null
+                hasFailed = true
                 break
             }
             if (!answer.await()) {
@@ -127,37 +139,43 @@ class Changes(private val context: Context, private val library: Library, privat
             }
             allowed += part.size
         }
-        allowed
+        Allowed(allowed, hasFailed)
     }
 
     // With access to all files it is done at once, and Android is only asked for what didn't work
-    private suspend fun directly(photos: List<Photo>, change: (Photo) -> Boolean, request: (List<Uri>) -> PendingIntent): List<Photo> {
+    private suspend fun directly(photos: List<Photo>, change: (Photo) -> Boolean, request: (List<Uri>) -> PendingIntent): Done {
         val done = if (seesAll) withContext(Dispatchers.IO) { photos.filter { attempt { change(it) } } } else emptyList()
         val ids = done.mapTo(HashSet()) { it.id }
-        return done + ask(photos.filter { it.id !in ids }, request)
+        val asked = ask(photos.filter { it.id !in ids }, request)
+        return Done(done + asked.photos, asked.hasFailed)
     }
 
     private fun mark(photo: Photo, column: String, on: Boolean) = resolver.update(photo.uri, ContentValues().apply { put(column, if (on) 1 else 0) }, AlsoInBin) > 0
 
-    suspend fun toBin(photos: List<Photo>): List<Photo> {
+    suspend fun toBin(photos: List<Photo>): Done {
         val done = directly(photos, { mark(it, MediaColumns.IS_TRASHED, true) }) { MediaStore.createTrashRequest(resolver, it, true) }
-        val ids = done.map { it.id }.toSet()
+        val ids = done.photos.map { it.id }.toSet()
         library.replace { photo -> photo.takeIf { it.id !in ids } }
         // Android reports no changes in folders with a .nomedia file
         library.refresh()
         return done
     }
 
-    suspend fun restore(photos: List<Photo>): List<Photo> =
+    suspend fun restore(photos: List<Photo>): Done =
         directly(photos, { mark(it, MediaColumns.IS_TRASHED, false) }) { MediaStore.createTrashRequest(resolver, it, false) }.also { library.refresh() }
 
     // For good. Whoever calls this has asked the user before, see PhotoActions.askDelete.
-    suspend fun delete(photos: List<Photo>): List<Photo> =
-        directly(photos, { resolver.delete(it.uri, AlsoInBin) > 0 }) { MediaStore.createDeleteRequest(resolver, it) }.also { library.refresh() }
+    suspend fun delete(photos: List<Photo>): Done {
+        val done = directly(photos, { resolver.delete(it.uri, AlsoInBin) > 0 }) { MediaStore.createDeleteRequest(resolver, it) }
+        val ids = done.photos.mapTo(HashSet()) { it.id }
+        tags.forget(done.photos, (library.allPhotos + library.bin).filter { it.id !in ids })
+        library.refresh()
+        return done
+    }
 
-    suspend fun favorite(photos: List<Photo>, on: Boolean): List<Photo> {
+    suspend fun favorite(photos: List<Photo>, on: Boolean): Done {
         val done = directly(photos.filter { it.isFavorite != on }, { mark(it, MediaColumns.IS_FAVORITE, on) }) { MediaStore.createFavoriteRequest(resolver, it, on) }
-        val ids = done.map { it.id }.toSet()
+        val ids = done.photos.map { it.id }.toSet()
         library.replace { if (it.id in ids) it.copy(isFavorite = on) else it }
         return done
     }
@@ -191,9 +209,10 @@ class Changes(private val context: Context, private val library: Library, privat
     suspend fun putBack(): Boolean? {
         val broken = this.broken
         this.broken = emptyList()
-        val allowed = if (seesAll) broken else broken.take(askFor(broken.map { it.uri }) { MediaStore.createWriteRequest(resolver, it) })
+        val answer = if (seesAll) Allowed(broken.size, false) else askFor(broken.map { it.uri }) { MediaStore.createWriteRequest(resolver, it) }
+        val allowed = broken.take(answer.count)
         if (allowed.isEmpty()) {
-            return null
+            return if (answer.hasFailed) false else null
         }
         val count = withContext(Dispatchers.IO) {
             allowed.count { photo ->
@@ -212,9 +231,10 @@ class Changes(private val context: Context, private val library: Library, privat
 
     // Returns how many were changed; null when the user said no
     suspend fun edit(photos: List<Photo>, job: FileJob? = null, change: (Photo) -> Boolean): Int? {
-        val allowed = if (seesAll) photos else ask(photos) { MediaStore.createWriteRequest(resolver, it) }
+        val answer = if (seesAll) Done(photos, false) else ask(photos) { MediaStore.createWriteRequest(resolver, it) }
+        val allowed = answer.photos
         if (allowed.isEmpty()) {
-            return null
+            return if (answer.hasFailed) 0 else null
         }
         val count = each(allowed, job) { photo ->
             // It may have been stopped while this waited
@@ -267,14 +287,31 @@ class Changes(private val context: Context, private val library: Library, privat
         false
     }
 
+    // Android gives a photo another name, such as "Lake (1).jpg", when its own is taken there. So its tags go to where it really is.
+    // uri: of the file it is now
+    private fun takeTags(photo: Photo, uri: Uri, volume: String, path: String, name: String) {
+        if (tags.of(photo).isEmpty()) return
+        val now = try {
+            resolver.query(uri, arrayOf(MediaColumns.RELATIVE_PATH, MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) (it.getString(0) ?: path) to (it.getString(1) ?: name) else null
+            }
+        } catch (e: RuntimeException) {
+            Log.w("Gallery", "Android doesn't tell where the photo is now", e)
+            null
+        }
+        tags.moved(photo, volume, now?.first ?: path, now?.second ?: name)
+    }
+
     suspend fun move(photos: List<Photo>, place: Place): Int? = edit(photos, FileJob(R.plurals.moving)) { photo ->
+        var uri: Uri? = photo.uri
         val isMoved = if (photo.volume == place.volume) {
             resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, place.path) }, null) > 0
         } else {
             // To or from an SD card: the old one only goes to the bin when the new one is complete
-            copyOne(photo, place) != null && resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null) > 0
+            uri = copyOne(photo, place)
+            uri != null && resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null) > 0
         }
-        if (isMoved) tags.moved(photo, place.volume, place.path)
+        if (isMoved) takeTags(photo, uri ?: photo.uri, place.volume, place.path, photo.name)
         isMoved
     }
 
@@ -307,7 +344,7 @@ class Changes(private val context: Context, private val library: Library, privat
         val count = edit(inside, FileJob(R.plurals.moving, canStop = false)) { photo ->
             val path = new + photo.path.removePrefix(old)
             val isMoved = resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null) > 0
-            if (isMoved) tags.moved(photo, path = path)
+            if (isMoved) takeTags(photo, photo.uri, photo.volume, path, photo.name)
             isMoved
         }
         return when (count) {
@@ -327,7 +364,7 @@ class Changes(private val context: Context, private val library: Library, privat
     suspend fun rename(photo: Photo, name: String): Int? =
         edit(listOf(photo)) {
             val isRenamed = resolver.update(it.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0
-            if (isRenamed) tags.moved(photo, name = name)
+            if (isRenamed) takeTags(photo, photo.uri, photo.volume, photo.path, name)
             isRenamed
         }
 

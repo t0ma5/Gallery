@@ -57,7 +57,7 @@ straightening, first release. 26 December: blocks, sharing always without detail
   inside the picture, and each can be turned off. A photo can be chosen as the cover, otherwise it is the newest one. Pinned ones come first, also when choosing where to move to.
 - **Settings** have a page of their own (owner, 25 December 2026). The menu keeps what is done often: sorting, the bin, hidden
   folders, duplicates. What is done with a photo or a folder stays in their menus.
-- **No look for updates by the app itself**: that needs the internet permission. "Check for updates" opens the newest release in the browser.
+- **No look for updates by the app itself**: that needs the internet permission. "Check for updates", under About in the settings, opens the newest release in the browser.
 - **Blocks** are nearly as wide as the finger's line and never smaller than a 32nd of the photo, as small ones could be turned
   back into the text under them. They cover the photo, not lines and text put on it. They are part of the saved photo; a copy leaves the original as it was.
 - **The backup** is a file that isn't encrypted. Loading adds: tags and hidden folders that are there stay. The app lock isn't in it, and a file never
@@ -80,6 +80,8 @@ straightening, first release. 26 December: blocks, sharing always without detail
   the picture data.
 - **Drawing**: one finger draws, two zoom. A line is as thick on the screen as before, so it is finer in the photo when zoomed in.
 - **Tags** belong to the place and name of a file. They go along when this app moves or renames it, not when another app does.
+  Deleted for good in this app, they are gone too. When Android empties its bin by itself, they stay.
+- **The bin** doesn't show what was in hidden folders. That has a bin of its own, in the menu of the hidden folders.
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
 - **Whole folders** are renamed and moved at once with access to all files, with everything in them. Without it only the photos

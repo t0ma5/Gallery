@@ -29,6 +29,15 @@ class Tags(context: Context) {
 
     fun remove(photos: List<Photo>, tag: String) = change(photos.associate { keyOf(it) to of(it) - tag })
 
+    // They were deleted for good: a new photo that gets the same name must not have their tags. kept: the photos that are still there.
+    // One of those may have the same place and name as one from the bin, and then the tags are its own.
+    fun forget(photos: List<Photo>, kept: List<Photo>) {
+        val keys = photos.mapTo(HashSet(), ::keyOf).apply { retainAll(all.keys) }
+        if (keys.isEmpty()) return
+        for (photo in kept) keys -= keyOf(photo)
+        change(keys.associateWith { emptySet() })
+    }
+
     // The file is somewhere else or has another name now
     fun moved(photo: Photo, volume: String = photo.volume, path: String = photo.path, name: String = photo.name) {
         val tags = of(photo)

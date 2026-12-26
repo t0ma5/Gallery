@@ -12,8 +12,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.exifinterface.media.ExifInterface
+import gallery.app.data.Clip
 import gallery.app.data.Layout
 import gallery.app.data.MotionPhoto
+import gallery.app.data.Place
 import gallery.app.data.cleanCopy
 import gallery.app.data.collage
 import gallery.app.data.findDuplicates
@@ -79,6 +81,33 @@ class ToolsTest : ScreenTest() {
         assertTrue(app.tags.of(photo).isEmpty())
         assertEquals(2, app.tags.of(photo.copy(name = "Other.jpg")).size)
         assertEquals(listOf("a", "b c"), tagsIn(" a,, b c ,a"))
+    }
+
+    @Test
+    fun `tags go where the photo really is, and away with it`() {
+        media.add("IMG_5.jpg", "Pictures/Screenshots/", daysAgo(30))
+        waitForPhotos(22)
+        val (moved, other) = app.library.photos!!.filter { it.name == "IMG_5.jpg" }.sortedBy { it.path }
+        rule.runOnUiThread {
+            app.tags.add(listOf(moved), listOf("Lake"))
+            app.tags.add(listOf(other), listOf("City"))
+        }
+        inApp { app.changes.move(listOf(moved), Place(other.volume, other.path)) }
+        waitFor(5_000) { app.library.photos!!.any { it.name == "IMG_5 (1).jpg" } }
+        val now = app.library.photos!!.first { it.name == "IMG_5 (1).jpg" }
+        assertEquals(setOf("Lake"), app.tags.of(now))
+        assertEquals(setOf("City"), app.tags.of(other))
+        // Renamed to a name that is taken
+        inApp { app.changes.rename(now, "IMG_5.jpg") }
+        rule.waitForIdle()
+        assertEquals(setOf("City"), app.tags.of(other))
+        assertEquals(setOf("Lake"), app.tags.of(now))
+        inApp { app.changes.delete(listOf(now)) }
+        waitFor(5_000) { app.tags.of(now).isEmpty() }
+        assertEquals(setOf("City"), app.tags.of(other))
+        // One from the bin with the same place and name leaves the tags to the photo that is there
+        rule.runOnUiThread { app.tags.forget(listOf(other.copy(id = 999)), listOf(other)) }
+        assertEquals(setOf("City"), app.tags.of(other))
     }
 
     @Test
@@ -298,6 +327,13 @@ class ToolsTest : ScreenTest() {
         rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
         waitFor(5_000) { rule.onAllNodesWithText("Play motion photo").fetchSemanticsNodes().isNotEmpty() }
         picture("motion")
+        // To play it: the one from before goes
+        val clip = Clip(file.length() - video.size, video.size.toLong())
+        val uri = app.library.photos!!.first { it.name == "IMG_5.jpg" }.uri
+        val first = MotionPhoto.takeOut(app, uri, clip)!!
+        val second = MotionPhoto.takeOut(app, uri, clip)!!
+        assertFalse(first.exists())
+        assertArrayEquals(video, second.readBytes())
         menu("Save the motion video")
         waitFor(5_000) { app.library.photos?.size == 22 }
         val saved = media.rows.last()

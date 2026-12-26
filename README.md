@@ -43,7 +43,7 @@ The real app with drawn photos.
 Access to all files is optional. With it photos go to any folder and Android doesn't ask before each change. Without it they
 go to DCIM and Pictures only.
 
-"Check for updates" in the settings opens the newest release in the browser. The app itself never goes online.
+"Check for updates", at the end of the settings, opens the newest release in the browser. The app itself never goes online.
 
 The plan, the choices behind it and what is missing are in [docs/PLAN.md](docs/PLAN.md).
 

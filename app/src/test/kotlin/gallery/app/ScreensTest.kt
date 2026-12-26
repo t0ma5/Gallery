@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.graphics.Color
 import android.os.SystemClock
 import android.provider.MediaStore.MediaColumns
+import androidx.activity.compose.setContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -20,6 +21,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import gallery.app.data.coversOf
 import gallery.app.data.foldersOf
+import gallery.app.ui.GalleryScreens
+import gallery.app.ui.GalleryTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -123,6 +126,45 @@ class ScreensTest : ScreenTest() {
         menu("Show folder again")
         rule.onNodeWithText("No hidden folders").assertIsDisplayed()
         assertTrue(app.settings.hidden.isEmpty())
+    }
+
+    @Test
+    fun `what was deleted from a hidden folder is in a bin of its own`() {
+        media.add("Secret.jpg", "DCIM/Private/", daysAgo(2), trashed = true)
+        waitForPhotos()
+        rule.runOnUiThread { app.settings.hidden = setOf("external_primary:DCIM/Private/") }
+        menu("Bin")
+        rule.onNodeWithContentDescription("Photo, Old.jpg").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Photo, Secret.jpg").assertDoesNotExist()
+        // It empties only what it shows
+        menu("Empty bin")
+        rule.onNodeWithText("1 item will be gone for good.").assertIsDisplayed()
+        button("Delete").performClick()
+        waitFor(5_000) { media.rows.none { it[MediaColumns.DISPLAY_NAME] == "Old.jpg" } }
+        assertTrue(media.rows.any { it[MediaColumns.DISPLAY_NAME] == "Secret.jpg" })
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Back").performClick()
+        menu("Hidden folders")
+        menu("Bin of hidden folders")
+        rule.onNodeWithContentDescription("Photo, Secret.jpg").assertIsDisplayed()
+        picture("hidden-bin")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("No hidden folders").assertIsDisplayed()
+    }
+
+    @Test
+    fun `another app opens one photo of a hidden folder, not all`() {
+        waitForPhotos()
+        rule.runOnUiThread { app.settings.hidden = setOf("external_primary:DCIM/Camera/") }
+        val photo = app.library.photos!!.first { it.name == "IMG_4.jpg" }
+        rule.runOnUiThread { rule.activity.setContent { GalleryTheme(false) { GalleryScreens(app, single = photo) } } }
+        rule.onNodeWithContentDescription("Photo, IMG_4.jpg").assertExists()
+        // The pages beside the open one are there already
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertDoesNotExist()
+        rule.runOnUiThread { app.settings.hidden = emptySet() }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Photo, IMG_3.jpg").assertExists()
     }
 
     @Test
@@ -254,6 +296,8 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("Source code on GitHub").performScrollTo().performClick()
         val intent = shadowOf(rule.activity).nextStartedActivity
         assertEquals("android.intent.action.VIEW https://github.com/t0ma5/Gallery", "${intent.action} ${intent.data}")
+        rule.onNodeWithText("About").assertIsDisplayed()
+        rule.onNodeWithText("Running version ", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Check for updates").performClick()
         assertEquals("https://github.com/t0ma5/Gallery/releases/latest", shadowOf(rule.activity).nextStartedActivity.data.toString())
         picture("settings-end")

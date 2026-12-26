@@ -77,7 +77,7 @@ private fun cleanVideoCopy(context: Context, video: Photo, folder: File): File {
 
 // Half made files of an app that was closed. The photos they were for are in Unfinished.
 fun removeLeftovers(context: Context) {
-    for (name in listOf("edit", "clean", "smaller", "exif")) File(context.cacheDir, name).deleteRecursively()
+    for (name in listOf("edit", "clean", "smaller", "exif", "motion", "trim")) File(context.cacheDir, name).deleteRecursively()
 }
 
 // A copy for sharing. Null for moving pictures and other videos than MP4, MOV and 3GP, which this can't clean:

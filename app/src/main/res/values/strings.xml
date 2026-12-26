@@ -17,6 +17,7 @@
     <string name="close_search">Close search</string>
     <string name="bin">Bin</string>
     <string name="hidden_folders">Hidden folders</string>
+    <string name="hidden_bin">Bin of hidden folders</string>
     <string name="sort_by">Sort by</string>
     <string name="sort_newest">Newest first</string>
     <string name="sort_oldest">Oldest first</string>
@@ -107,6 +108,8 @@
         <item quantity="one">Deleted</item>
         <item quantity="other">%,d deleted</item>
     </plurals>
+    <string name="not_deleted">What could not be deleted is still there</string>
+    <string name="not_restored">What could not be restored is still in the bin</string>
     <string name="restore">Restore</string>
     <string name="restore_all">Restore all</string>
     <string name="empty_bin">Empty bin</string>
@@ -144,8 +147,9 @@
         <item quantity="one">Loaded, with tags for %,d photo</item>
         <item quantity="other">Loaded, with tags for %,d photos</item>
     </plurals>
+    <string name="about">About</string>
     <string name="updates">Check for updates</string>
-    <string name="updates_note">You have %s. Your browser shows the newest one.</string>
+    <string name="updates_note">Running version %s. Tap to see the latest release.</string>
     <string name="github">Source code on GitHub</string>
     <string name="folder_tiles">Folders as tiles</string>
     <string name="folder_tiles_note">Off: folders as a list</string>

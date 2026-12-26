@@ -89,7 +89,7 @@ class Pick(val images: Boolean, val videos: Boolean, val many: Boolean)
 // Where the app begins: one of the lists, or a photo
 class Start(val place: String?, val photo: Long?)
 
-private enum class Where { ALL, FOLDERS, FAVORITES, VIDEOS, HIDDEN, BIN }
+private enum class Where { ALL, FOLDERS, FAVORITES, VIDEOS, HIDDEN, BIN, HIDDEN_BIN }
 
 // single: a photo that another app opened; pick: another app wants some
 @Composable
@@ -161,7 +161,8 @@ private fun Outside(app: GalleryApp, single: Photo, actions: PhotoActions, onClo
     val ours = all?.find { it.id == single.id }
     // Once it was found it stays "ours", also after it was deleted
     val folder = remember(single.id) { ours?.folderId }
-    val photos = if (folder == null) listOf(single) else all.orEmpty().filter { it.folderId == folder }
+    // The rest of a hidden folder stays hidden
+    val photos = if (folder == null) listOf(single) else all.orEmpty().filter { it.folderId == folder && (it.id == single.id || !isHidden(it, app.settings.hidden)) }
     if (photos.isEmpty()) {
         LaunchedEffect(Unit) { onClose() }
         return
@@ -229,18 +230,21 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val search = words
     val sort = Sort.entries.find { it.name == settings.sort } ?: Sort.NEWEST
     val texts = remember(all, search != null) { if (search != null) all.associate { it.id to searchText(it, app.tags.of(it)) } else emptyMap() }
-    val photos = remember(all, where, folder?.id, search, sort, library.bin, onlyFavorites) {
+    val inBin = where == Where.BIN || where == Where.HIDDEN_BIN
+    // What was in hidden folders has a bin of its own, behind the same lock
+    val bin = remember(library.bin, hidden, where) { library.bin.filter { isHidden(it, hidden) == (where == Where.HIDDEN_BIN) } }
+    val photos = remember(all, where, folder?.id, search, sort, bin, onlyFavorites) {
         // Those from folders with a .nomedia file are only in their folders
         val listed = if (noMedia.isEmpty()) all else all.filterNot { it.isNoMedia }
         val base = when {
-            where == Where.BIN -> library.bin
+            inBin -> bin
             folder != null -> all.filter { it.folderId == folder.id && (!onlyFavorites || it.isFavorite) }
             where == Where.FAVORITES -> listed.filter { it.isFavorite }
             where == Where.VIDEOS -> listed.filter { it.isVideo }
             (where == Where.FOLDERS || inHidden) && search.isNullOrBlank() -> all
             else -> listed
         }
-        sorted(if (search.isNullOrBlank() || where == Where.BIN) base else base.filter { matches(texts[it.id].orEmpty(), search) }, sort)
+        sorted(if (search.isNullOrBlank() || inBin) base else base.filter { matches(texts[it.id].orEmpty(), search) }, sort)
     }
     val cells = remember(photos, sort) { cellsOf(photos, byDay = sort == Sort.NEWEST || sort == Sort.OLDEST) }
     val ids = remember(photos) { photos.mapTo(HashSet()) { it.id } }
@@ -256,7 +260,6 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
             onlyFavorites = false
         }
     }
-    val inBin = where == Where.BIN
     val isSelecting = chosen.isNotEmpty() || inBin || pick?.many == true
     val showFolders = folder == null && (where == Where.FOLDERS || inHidden) && search.isNullOrBlank()
     val holder = rememberSaveableStateHolder()
@@ -270,7 +273,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 folderId = null
                 onlyFavorites = false
             }
-            else -> where = Where.ALL
+            else -> where = if (where == Where.HIDDEN_BIN) Where.HIDDEN else Where.ALL
         }
     }
     BackHandler(chosen.isNotEmpty() || search != null || folder != null || where != Where.ALL, back)
@@ -291,6 +294,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     Caps(
                         when {
                             folder != null -> folder.name
+                            where == Where.HIDDEN_BIN -> stringResource(R.string.hidden_bin)
                             inBin -> stringResource(R.string.bin)
                             inHidden -> stringResource(R.string.hidden_folders)
                             else -> stringResource(R.string.app_name)
@@ -301,7 +305,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     if (!inBin && !inHidden) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, onlyFavorites, { onlyFavorites = it }, folderGrid, inBin, inHidden, pick != null, { askSort = true }, { where = Where.BIN }, {
+                    MainMenu(app, actions, folder, onlyFavorites, { onlyFavorites = it }, folderGrid, bin.takeIf { inBin }, inHidden, pick != null, { askSort = true }, { where = if (inHidden) Where.HIDDEN_BIN else Where.BIN }, {
                         val open = { where = Where.HIDDEN }
                         if (app.lock.isOn && app.lock.isPossible && activity != null) askForUnlock(activity, open) else open()
                     }) {
@@ -501,7 +505,8 @@ private fun MainMenu(
     onlyFavorites: Boolean,
     onOnlyFavorites: (Boolean) -> Unit,
     folderGrid: LazyGridState,
-    inBin: Boolean,
+    // What is in the open bin
+    bin: List<Photo>?,
     inHidden: Boolean,
     isPicking: Boolean,
     onSort: () -> Unit,
@@ -510,17 +515,17 @@ private fun MainMenu(
     onFolderGone: () -> Unit,
 ) {
     val resources = LocalResources.current
-    val bin = app.library.bin
-    if (inBin && bin.isEmpty()) {
+    if (bin?.isEmpty() == true) {
         return
     }
     MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
         when {
-            inBin -> listOf(
+            bin != null -> listOf(
                 Choice(R.string.restore_all) { actions.restore(bin) },
                 Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
-            isPicking || inHidden && folder == null -> listOf(Choice(R.string.sort_by, action = onSort))
+            isPicking -> listOf(Choice(R.string.sort_by, action = onSort))
+            inHidden && folder == null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.hidden_bin, action = onBin))
             folder != null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.only_favorites, onlyFavorites) { onOnlyFavorites(!onlyFavorites) }) +
                 folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
             else -> listOf(

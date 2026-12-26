@@ -107,6 +107,14 @@ class FakeMedia : ContentProvider() {
 
     private fun change(uri: Uri, values: ContentValues) {
         val row = rows.first { it[FileColumns._ID] == ContentUris.parseId(uri) }
+        if (values.containsKey(FileColumns.RELATIVE_PATH) || values.containsKey(FileColumns.DISPLAY_NAME)) {
+            // As Android does it: "Lake (1).jpg" when there is a "Lake.jpg" already
+            val path = values.getAsString(FileColumns.RELATIVE_PATH) ?: row[FileColumns.RELATIVE_PATH]
+            val name = values.getAsString(FileColumns.DISPLAY_NAME) ?: row[FileColumns.DISPLAY_NAME] as String
+            fun isTaken(name: String) = rows.any { it !== row && it[FileColumns.RELATIVE_PATH] == path && it[FileColumns.DISPLAY_NAME] == name }
+            val free = generateSequence(0) { it + 1 }.map { if (it == 0) name else "${name.substringBeforeLast('.')} ($it).${name.substringAfterLast('.')}" }.first { !isTaken(it) }
+            if (free != name) values.put(FileColumns.DISPLAY_NAME, free)
+        }
         for (name in values.keySet()) {
             row[name] = values.get(name)
         }
@@ -119,8 +127,13 @@ class FakeMedia : ContentProvider() {
     // What Android would ask the user, in the order it was asked. The tests answer with yes.
     val asked = ArrayList<String>()
 
+    // Android can't even ask
+    @Volatile
+    var refuses = false
+
     @Suppress("DEPRECATION")
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        if (refuses) throw IllegalArgumentException("Not found")
         asked += method
         val clip = extras!!.getParcelable<ClipData>("clip_data")!!
         val values = extras.getParcelable<ContentValues>("content_values")

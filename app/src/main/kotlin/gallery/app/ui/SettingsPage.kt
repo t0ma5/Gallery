@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -125,7 +124,7 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                 unlocked { actions.choose { load.launch(arrayOf("*/*")) } }
             }
 
-            HorizontalDivider(Modifier.padding(top = 24.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Group(R.string.about)
             // The browser opens both: this app can't go online, so it can't look by itself either
             val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
             Press(stringResource(R.string.updates), stringResource(R.string.updates_note, version)) {

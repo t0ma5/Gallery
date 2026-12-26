@@ -100,6 +100,13 @@ object MotionPhoto {
     fun isPanorama(xmp: String) = "GPano:FullPanoWidthPixels" in xmp || "GPano:UsePanoramaViewer=\"True\"" in xmp || "GPano:UsePanoramaViewer>True" in xmp
 
     // Null when it can't be read or the phone is full
+    // To play it. Only one plays at a time, so those from before can go. A file of its own: the one before may still be written.
+    fun takeOut(context: Context, uri: Uri, clip: Clip): File? {
+        val folder = File(context.cacheDir, "motion").apply { mkdirs() }
+        folder.listFiles { file -> file.name.startsWith("clip") }?.forEach { it.delete() }
+        return extract(context, uri, clip, File(folder, "clip-${System.nanoTime()}.mp4"))
+    }
+
     fun extract(context: Context, uri: Uri, clip: Clip, target: File): File? = try {
         target.parentFile?.mkdirs()
         context.contentResolver.openFileDescriptor(uri, "r")?.use { file ->
