@@ -33,7 +33,8 @@ The real app with drawn photos.
 
 - **Look**: all photos by day, folders as tiles or a list, with pinned ones first and a cover of your choice, favorites, videos, search, sorting, 2 to 8 columns by pinching, fast scrolling, dark and light.
 - **Formats**: JPEG, PNG, WebP, GIF, HEIC, AVIF (from Android 12), JPEG XL, Ultra HDR, motion photos, 360° photos, videos.
-- **Change**: move and copy, rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too.
+- **Change**: move and copy, rename, turn, tags, bin with undo. The bin and the favorites are those of Android, so other apps see them too. Long jobs show how far they are and can be
+  stopped. If Android closes the app while it changes a photo, the photo is put back at the next start.
 - **Folders**: rename and move whole folders, new folders inside others, the last used ones first, only the favorites of a folder, folders with a `.nomedia` file.
 - **Edit**: crop, straighten, turn, mirror, resize, colors, filters, large blocks over faces or numbers, drawing with zoom, text and emoji, with undo without limit.
 - **Private**: app lock, hidden folders, sharing without location and camera (always, if you want), removing them from photos and videos.

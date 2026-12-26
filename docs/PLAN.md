@@ -101,3 +101,5 @@ The tests run without a phone, with drawn photos and a stand-in for Android's me
 
 - The folder tree.
 - Details can't be taken out of GIF, HEIC, AVIF and JPEG XL files themselves, nor out of videos other than MP4, MOV and 3GP.
+- Putting back a photo that was cut off: not when the app may not see locations and only turns a photo or removes its location, and
+  not when Android gives the photo a new number, as it may after an SD card was taken out.
