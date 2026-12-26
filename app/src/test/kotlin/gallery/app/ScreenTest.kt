@@ -179,15 +179,17 @@ abstract class ScreenTest {
         }
     }
 
-    protected fun picture(name: String) {
+    protected fun picture(name: String): Bitmap {
         settle()
         val file = File(System.getProperty("screenshots")!!, "$name.png").apply { parentFile!!.mkdirs() }
+        lateinit var image: Bitmap
         rule.runOnUiThread {
             // The window in front, for example a menu
             val view = WindowInspector.getGlobalWindowViews().last { it.width > 0 && it.height > 0 }
-            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(image))
             file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        return image
     }
 }

@@ -1,12 +1,14 @@
 package gallery.app.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -85,6 +87,8 @@ fun GalleryTheme(light: Boolean, content: @Composable () -> Unit) {
         colorScheme = if (light) Light else Dark,
         typography = Type,
         shapes = Shapes(extraSmall = Square, small = Square, medium = Square, large = Square, extraLarge = Square),
-        content = content,
-    )
+    ) {
+        // Without it Material draws icons and titles in black, on any background
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+    }
 }

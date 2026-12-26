@@ -1,6 +1,7 @@
 package gallery.app
 
 import android.app.KeyguardManager
+import android.graphics.Color
 import android.os.SystemClock
 import android.provider.MediaStore.MediaColumns
 import androidx.compose.ui.geometry.Offset
@@ -56,6 +57,23 @@ class ScreensTest : ScreenTest() {
         button("All").performClick()
         picture("light")
         assertTrue(app.settings.light)
+    }
+
+    @Test
+    fun `the icons can be seen on the bars, in dark and light`() {
+        waitForPhotos()
+        // How bright the menu icon and what is around it are
+        fun shades(name: String): List<Int> {
+            val area = rule.onNodeWithContentDescription("Menu").fetchSemanticsNode().boundsInRoot
+            val image = picture(name)
+            return (area.left.toInt() until area.right.toInt()).flatMap { x -> (area.top.toInt() until area.bottom.toInt()).map { y -> Color.red(image.getPixel(x, y)) } }
+        }
+        val dark = shades("icons-dark")
+        assertTrue("${dark.max()} on ${dark.min()}", dark.max() > 200 && dark.min() < 40)
+        rule.runOnUiThread { app.settings.light = true }
+        rule.waitForIdle()
+        val light = shades("icons-light")
+        assertTrue("${light.min()} on ${light.max()}", light.min() < 60 && light.max() > 240)
     }
 
     @Test
