@@ -235,6 +235,8 @@ class ScreensTest : ScreenTest() {
         rule.onNodeWithText("Source code on GitHub").performScrollTo().performClick()
         val intent = shadowOf(rule.activity).nextStartedActivity
         assertEquals("android.intent.action.VIEW https://github.com/t0ma5/Gallery", "${intent.action} ${intent.data}")
+        rule.onNodeWithText("Check for updates").performClick()
+        assertEquals("https://github.com/t0ma5/Gallery/releases/latest", shadowOf(rule.activity).nextStartedActivity.data.toString())
         picture("settings-end")
     }
 

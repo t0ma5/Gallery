@@ -24,6 +24,10 @@ class Settings(context: Context) {
     var lock by Saved(store, "lock", false)
     var muted by Saved(store, "muted", false)
     var sort by Saved(store, "sort", Sort.NEWEST.name)
+    var repeatVideos by Saved(store, "repeatVideos", false)
+
+    // The share button makes a copy without place, camera and date
+    var cleanShare by Saved(store, "cleanShare", false)
 
     var folderColumns by Saved(store, "folderColumns", 3)
     var folderList by Saved(store, "folderList", false)

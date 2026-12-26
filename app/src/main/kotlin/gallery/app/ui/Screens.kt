@@ -112,7 +112,7 @@ fun GalleryScreens(
     val actions = rememberPhotoActions(app, messages)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().quietIf(actions.open != null)) {
+            Box(Modifier.fillMaxSize().quietIf(actions.open != null || actions.showsLarge)) {
                 when {
                     single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
                     single != null -> Outside(app, single, actions, onClose)
@@ -123,6 +123,12 @@ fun GalleryScreens(
                 }
             }
             val close = { actions.open = null }
+            // Under the others, so it is still there when the editor closes
+            if (actions.showsLarge) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { }.quietIf(actions.open != null)) {
+                    LargeFilesScreen(app, actions) { actions.showsLarge = false }
+                }
+            }
             actions.open?.let { open ->
                 // Touches where the page has nothing must not reach what is under it
                 Box(Modifier.fillMaxSize().pointerInput(Unit) { }) {
@@ -142,7 +148,7 @@ fun GalleryScreens(
 }
 
 // Something covers it: a screen reader must not read it
-private fun Modifier.quietIf(isCovered: Boolean) = if (isCovered) clearAndSetSemantics { } else this
+fun Modifier.quietIf(isCovered: Boolean) = if (isCovered) clearAndSetSemantics { } else this
 
 // The photo another app opened. When the media index knows it, swiping goes on through its folder.
 @Composable
@@ -183,6 +189,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     LaunchedEffect(begin) {
         if (begin != null) {
             actions.open = null
+            actions.showsLarge = false
             folderId = null
             onlyFavorites = false
             selected = emptySet()
@@ -429,7 +436,11 @@ private fun ChosenRow(
                     Choice(R.string.rotate) { actions.turn(chosen) }.takeIf { chosen.none { it.isVideo } },
                     Choice(R.string.tags) { actions.ask = Ask.Tag(chosen) },
                     Choice(R.string.collage) { actions.ask = Ask.Collage(chosen) }.takeIf { chosen.size in 2..4 && chosen.none { it.isVideo } },
-                    Choice(R.string.share_clean, divider = true) { actions.shareClean(chosen) },
+                    if (actions.sharesClean) {
+                        Choice(R.string.share_whole, divider = true) { actions.shareWhole(chosen) }
+                    } else {
+                        Choice(R.string.share_clean, divider = true) { actions.shareClean(chosen) }
+                    },
                     Choice(R.string.remove_details) { actions.ask = Ask.Clean(chosen) }.takeIf { chosen.any { it.canLoseLocation() } },
                     Choice(R.string.make_smaller) { actions.ask = Ask.Smaller(chosen) }.takeIf { chosen.any { it.mime == "image/jpeg" } },
                     Choice(R.string.details) { actions.ask = Ask.Details(chosen[0]) }.takeIf { chosen.size == 1 },
@@ -504,6 +515,7 @@ private fun MainMenu(
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
                 Choice(R.string.duplicates) { actions.open = Open.Duplicates },
+                Choice(R.string.large_files) { actions.showsLarge = true },
                 Choice(R.string.settings, divider = true) { actions.open = Open.Settings },
             )
         }

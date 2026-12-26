@@ -7,6 +7,9 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings as SystemSettings
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.askForUnlock
+import java.time.LocalDate
 
 @Composable
 fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
@@ -59,6 +63,9 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
         changesFreely = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(app)
         onPauseOrDispose { }
     }
+    // Android asks where, so the app needs no access for it
+    val save = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri -> uri?.let(actions::saveBackup) }
+    val load = rememberLauncherForActivityResult(OpenDocument()) { uri -> uri?.let(actions::loadBackup) }
     ToolScreen(stringResource(R.string.settings), onClose) {
         Column(Modifier.page().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
             Group(R.string.look)
@@ -77,6 +84,9 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
             Setting(R.string.file_count, null, settings.folderCounts) { settings.folderCounts = it }
             Setting(R.string.folder_size, null, settings.folderSizes) { settings.folderSizes = it }
 
+            Group(R.string.videos)
+            Setting(R.string.repeat_videos, R.string.repeat_note, settings.repeatVideos) { settings.repeatVideos = it }
+
             Group(R.string.privacy)
             Setting(R.string.app_lock, R.string.app_lock_note, lock.isOn) {
                 val turn = {
@@ -93,6 +103,8 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                 }
             }
 
+            Setting(R.string.clean_share, R.string.clean_share_note, settings.cleanShare) { settings.cleanShare = it }
+
             Group(R.string.access)
             Setting(R.string.all_files, R.string.all_files_note, library.seesAll) { actions.askAllFiles() }
             // Access to all files includes it
@@ -102,19 +114,25 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                 }
             }
 
-            HorizontalDivider(Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            // The browser opens it: this app can't go online
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { actions.start(Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY))) }
-                    .heightIn(min = 56.dp).padding(horizontal = SidePadding, vertical = 10.dp),
-                Arrangement.spacedBy(16.dp),
-                Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_github), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface)
-                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.github), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-                    Text(REPOSITORY.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
+            Group(R.string.backup)
+            // The names of hidden folders are in the file, and loading one changes much
+            val unlocked = { then: () -> Unit -> if (lock.isOn && lock.isPossible && activity != null) askForUnlock(activity, then) else then() }
+            Press(stringResource(R.string.save_backup), stringResource(R.string.save_backup_note)) {
+                unlocked { actions.choose { save.launch("Gallery ${LocalDate.now()}.json") } }
+            }
+            Press(stringResource(R.string.load_backup), stringResource(R.string.load_backup_note)) {
+                // Other apps give these files all kinds of types
+                unlocked { actions.choose { load.launch(arrayOf("*/*")) } }
+            }
+
+            HorizontalDivider(Modifier.padding(top = 24.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            // The browser opens both: this app can't go online, so it can't look by itself either
+            val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
+            Press(stringResource(R.string.updates), stringResource(R.string.updates_note, version)) {
+                actions.start(Intent(Intent.ACTION_VIEW, Uri.parse("$REPOSITORY/releases/latest")))
+            }
+            Press(stringResource(R.string.github), REPOSITORY.removePrefix("https://"), R.drawable.ic_github) {
+                actions.start(Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY)))
             }
         }
     }
@@ -129,6 +147,25 @@ private fun Group(name: Int) = Caps(
     MaterialTheme.typography.labelSmall,
     MaterialTheme.colorScheme.onSurfaceVariant,
 )
+
+// Does something at once
+@Composable
+private fun Press(name: String, note: String, icon: Int? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = SidePadding, vertical = 10.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(name, color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+            Text(note, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        if (icon != null) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), colors.onSurface)
+        }
+    }
+}
 
 @Composable
 private fun Setting(name: Int, note: Int?, isOn: Boolean, onChange: (Boolean) -> Unit) {

@@ -159,7 +159,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
             val item = photos[page]
             val isShown = pager.settledPage == page
             if (item.isVideo) {
-                VideoPage(item, isShown, showBars, settings.muted, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
+                VideoPage(item, isShown, showBars, settings.muted, settings.repeatVideos, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
             } else {
                 PhotoPage(item, isShown, showBars, settings, toggle, { motion = item.id to it }) { actions.open = Open.Panorama(item) }
             }
@@ -189,7 +189,11 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                             Choice(R.string.rename) { actions.ask = Ask.Rename(photo) }.takeIf { isOurs },
                             Choice(R.string.use_as_cover) { actions.useAsCover(photo) }.takeIf { isOurs },
                             Choice(R.string.tags) { actions.ask = Ask.Tag(listOf(photo)) }.takeIf { isOurs },
-                            Choice(R.string.share_clean, divider = true) { actions.shareClean(listOf(photo)) }.takeIf { !photo.isVideo || photo.canCleanVideo() },
+                            if (settings.cleanShare) {
+                                Choice(R.string.share_whole, divider = true) { actions.shareWhole(listOf(photo)) }
+                            } else {
+                                Choice(R.string.share_clean, divider = true) { actions.shareClean(listOf(photo)) }.takeIf { !photo.isVideo || photo.canCleanVideo() }
+                            },
                             Choice(R.string.remove_details) { actions.ask = Ask.Clean(listOf(photo)) }.takeIf { isOurs && photo.canLoseLocation() },
                             Choice(R.string.make_smaller) { actions.ask = Ask.Smaller(listOf(photo)) }.takeIf { isOurs && photo.mime == "image/jpeg" },
                             Choice(R.string.use_as, divider = true) { actions.useAs(photo) }.takeIf { !photo.isVideo },

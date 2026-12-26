@@ -82,6 +82,7 @@ fun VideoPage(
     isShown: Boolean,
     showBars: Boolean,
     isMuted: Boolean,
+    repeats: Boolean,
     onMuted: (Boolean) -> Unit,
     onTap: () -> Unit,
     onPlace: (Long) -> Unit,
@@ -107,7 +108,7 @@ fun VideoPage(
                     isFast = false
                 }
             }
-            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast)
+            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast, repeats)
         return
     }
     Box(Modifier.fillMaxSize().zoomable(zoom, onClick = { onTap() }).semantics { contentDescription = label }, Alignment.Center) {
@@ -138,6 +139,7 @@ fun VideoPlayer(
     onPlace: (Long) -> Unit = {},
     // While a finger holds it
     isFast: Boolean = false,
+    repeats: Boolean = false,
     onEnd: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -194,6 +196,7 @@ fun VideoPlayer(
         // A muted video must not stop the music that is playing
         player.setAudioAttributes(Sound, !isMuted)
     }
+    LaunchedEffect(player, repeats) { player.repeatMode = if (repeats) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     LaunchedEffect(player, speed, isFast) { player.setPlaybackSpeed(if (isFast) 2f else speed) }
     LaunchedEffect(player, isPlaying) {
         while (isPlaying) {

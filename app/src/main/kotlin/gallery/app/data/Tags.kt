@@ -15,6 +15,11 @@ class Tags(context: Context) {
 
     val known: List<String> get() = all.values.flatten().distinct().sortedBy { it.lowercase() }
 
+    // For the backup, by volume:path and name
+    val everything: Map<String, Set<String>> get() = all
+
+    fun addAll(tags: Map<String, Set<String>>) = change(tags.mapValues { (key, words) -> all[key].orEmpty() + words })
+
     private fun keyOf(volume: String, path: String, name: String) = "$volume:$path$name"
     private fun keyOf(photo: Photo) = keyOf(photo.volume, photo.path, photo.name)
 

@@ -10,6 +10,7 @@ import gallery.app.data.PhotoFilters
 import gallery.app.data.Source
 import gallery.app.data.Stroke
 import gallery.app.data.Tone
+import gallery.app.data.blockSize
 import gallery.app.data.finalSize
 import gallery.app.data.render
 import gallery.app.ui.EditorState
@@ -102,6 +103,29 @@ class EditTest {
         assertTrue(blackAt(edit.mirrored(), 0.43f, 0.1f))
         assertTrue(blackAt(edit.turned(), 0.9f, 0.57f))
         assertTrue(blackAt(edit.turned().mirrored(), 0.1f, 0.57f))
+    }
+
+    @Test
+    fun `what is under the blocks can't be read any more`() {
+        // Black and white lines, as fine as those of a text
+        fun lines(hasHole: Boolean = false) = Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888).apply {
+            for (y in 0 until 320) for (x in 0 until 640) setPixel(x, y, if (x / 4 % 2 == 0) Color.BLACK else if (hasHole) Color.TRANSPARENT else Color.WHITE)
+            setHasAlpha(hasHole)
+        }
+        val line = Stroke(floatArrayOf(200f, 160f, 440f, 160f), 0, 80f)
+        fun shades(image: Bitmap, y: Int) = (220 until 420).map { Color.red(image.getPixel(it, y)) }
+        for (edit in listOf(Edit(blocks = listOf(line)), Edit(blocks = listOf(line), filter = 0, scale = 1f, isMirrored = true))) {
+            val image = render(Source(lines(), 640, 320, false), edit, Painter(null))
+            assertTrue("${shades(image, 160).distinct()}", shades(image, 160).all { it in 90..165 })
+            // Beside them nothing changed
+            assertTrue(shades(image, 40).all { it < 10 || it > 245 })
+        }
+        assertFalse(Edit(blocks = listOf(line)).isOnlyTurned)
+        // Not through a transparent photo either
+        val image = render(Source(lines(hasHole = true), 640, 320, false), Edit(blocks = listOf(line)), Painter(null))
+        assertTrue((220 until 420).all { Color.alpha(image.getPixel(it, 160)) in 90..165 })
+        assertEquals(125f, blockSize(4000, 3000, 10f))
+        assertEquals(300f, blockSize(4000, 3000, 400f))
     }
 
     @Test

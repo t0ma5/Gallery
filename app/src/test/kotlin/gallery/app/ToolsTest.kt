@@ -17,18 +17,25 @@ import gallery.app.data.MotionPhoto
 import gallery.app.data.cleanCopy
 import gallery.app.data.collage
 import gallery.app.data.findDuplicates
+import gallery.app.data.load
+import gallery.app.data.readBackup
 import gallery.app.data.removeLocation
 import gallery.app.data.tagsIn
 import gallery.app.data.withoutGps
+import gallery.app.data.writeBackup
+import gallery.app.ui.largest
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 class ToolsTest : ScreenTest() {
     @Test
@@ -132,6 +139,86 @@ class ToolsTest : ScreenTest() {
         assertNull(ExifInterface(media.file(photo.id)).latLong)
         assertFalse("60.1699" in textOf(photo.id))
         assertTrue(Videos.PICTURE in textOf(photo.id))
+    }
+
+    @Test
+    fun `the largest files come first and go to the bin`() {
+        waitForPhotos()
+        media.add("Long.mp4", "DCIM/Camera/", daysAgo(9), "video/mp4", 600_000, size = 900_000_000)
+        media.add("Big.jpg", "Pictures/Else/", daysAgo(9), size = 40_000_000)
+        media.add("Unseen.jpg", "Pictures/Hidden/", daysAgo(9), size = 990_000_000)
+        media.changed()
+        waitForPhotos(24)
+        rule.runOnUiThread { app.settings.hidden = setOf("external_primary:Pictures/Hidden/") }
+        assertEquals(listOf("Long.mp4", "Big.jpg"), largest(app.library.photos!!, app.settings.hidden).take(2).map { it.name })
+        menu("Large files")
+        rule.onNodeWithText("900.0 MB", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Open Big.jpg").performClick()
+        rule.onNodeWithContentDescription("Photo, Big.jpg").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Long.mp4").performClick()
+        picture("large-files")
+        rule.onNodeWithContentDescription("Delete").performClick()
+        waitFor(5_000) { app.library.photos?.none { it.name == "Long.mp4" } == true }
+        rule.waitForIdle()
+        rule.onNodeWithText("Long.mp4").assertDoesNotExist()
+        rule.onNodeWithText("Big.jpg").assertIsDisplayed()
+    }
+
+    @Test
+    fun `share leaves the details out when it is set so`() {
+        waitForPhotos()
+        settings("Always share without details")
+        longPress("Photo, IMG_5.jpg")
+        rule.onNodeWithContentDescription("Share").performClick()
+        var sent: Intent? = null
+        waitFor(20_000) {
+            sent = shadowOf(rule.activity).nextStartedActivity ?: sent
+            sent != null
+        }
+        @Suppress("DEPRECATION")
+        val inside = sent!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+        assertEquals("gallery.app.files", inside!!.authority)
+        // The other way is in the menu then
+        menu("Share with details")
+        @Suppress("DEPRECATION")
+        val whole = shadowOf(rule.activity).nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+        assertEquals("media", whole!!.authority)
+    }
+
+    @Test
+    fun `a backup brings tags and folders back`() {
+        waitForPhotos()
+        val photo = app.library.photos!!.first { it.name == "Screenshot_3.png" }
+        val key = "external_primary:Pictures/Screenshots/"
+        rule.runOnUiThread {
+            app.tags.add(listOf(photo), listOf("Lake"))
+            app.settings.pinned = setOf(key)
+            app.settings.hidden = setOf("external_primary:Pictures/Else/")
+            app.settings.covers = setOf("${photo.id} $key")
+            app.settings.columns = 6
+            app.settings.lock = true
+        }
+        val text = writeBackup(app.settings, app.tags, app.library.photos!!)
+        rule.runOnUiThread {
+            app.tags.remove(listOf(photo), "Lake")
+            app.tags.add(listOf(photo), listOf("Kept"))
+            app.settings.pinned = emptySet()
+            app.settings.hidden = setOf("external_primary:DCIM/Other/")
+            app.settings.covers = emptySet()
+            app.settings.columns = 4
+            app.settings.lock = false
+            readBackup(text).load(app.settings, app.tags, app.library.photos!!, seesAll = false)
+        }
+        assertEquals(setOf("Lake", "Kept"), app.tags.of(photo))
+        assertEquals(setOf(key), app.settings.pinned)
+        assertEquals(setOf("external_primary:Pictures/Else/", "external_primary:DCIM/Other/"), app.settings.hidden)
+        assertEquals(setOf("${photo.id} $key"), app.settings.covers)
+        assertEquals(6, app.settings.columns)
+        assertFalse(app.settings.lock)
+        // Nothing that could hide everything, and no files of others
+        assertTrue(readBackup("{\"app\":\"gallery.app\",\"version\":1,\"hidden\":[\"\",\"x\",5]}").hidden.isEmpty())
+        for (other in listOf("", "[1]", "{}", "{\"app\":\"gallery.app\",\"version\":99}")) assertThrows(IOException::class.java) { readBackup(other) }
     }
 
     @Test

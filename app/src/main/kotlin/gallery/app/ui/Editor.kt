@@ -120,6 +120,7 @@ private enum class Tool(val icon: Int, val label: Int) {
     CROP(R.drawable.ic_crop, R.string.crop),
     TUNE(R.drawable.ic_tune, R.string.tune),
     FILTER(R.drawable.ic_filter, R.string.filter),
+    BLOCKS(R.drawable.ic_blocks, R.string.blocks),
     DRAW(R.drawable.ic_draw, R.string.draw),
     TEXT(R.drawable.ic_text, R.string.text),
     EMOJI(R.drawable.ic_emoji, R.string.emoji),
@@ -198,6 +199,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
     var tool by remember { mutableStateOf<Tool?>(null) }
     var color by remember { mutableStateOf(Colors[0]) }
     var width by remember { mutableStateOf(0.25f) }
+    var blocksWidth by remember { mutableStateOf(0.4f) }
     var chosen by remember { mutableStateOf(-1) }
     var look by remember { mutableStateOf(Look()) }
     var ratio by remember { mutableStateOf<Float?>(null) }
@@ -284,7 +286,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
             val from = source
             val picture = filtered
             if (from != null && picture != null) {
-                val shown = Shown(edit, from, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), isWhole = tool == Tool.CROP, if (tool == Tool.DRAW) look else Look())
+                val shown = Shown(edit, from, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), isWhole = tool == Tool.CROP, if (tool == Tool.DRAW || tool == Tool.BLOCKS) look else Look())
                 val shownNow by rememberUpdatedState(shown)
                 val label = stringResource(R.string.photo_label, photo.name)
                 var drawing by remember { mutableStateOf<Stroke?>(null) }
@@ -297,6 +299,12 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                             state.change { it.copy(strokes = it.strokes + stroke) }
                         }
                     }
+                    Tool.BLOCKS -> Modifier.pointerInput(blocksWidth, from) {
+                        drawGestures({ shownNow }, 0, (12 + blocksWidth * 60).dp.toPx(), { drawing = it }, { look = it }) { stroke ->
+                            drawing = null
+                            state.change { it.copy(blocks = it.blocks + stroke) }
+                        }
+                    }
                     Tool.TEXT, Tool.EMOJI -> Modifier.pointerInput(shown.frame, from) {
                         stickerGestures({ state.edit.stickers }, painter, shown, { chosen = it }) { key, index, sticker ->
                             state.change(key) { it.copy(stickers = it.stickers.toMutableList().apply { this[index] = sticker }) }
@@ -305,7 +313,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                     else -> Modifier
                 }
                 Canvas(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = label }.then(gestures)) {
-                    val now = drawing?.let { edit.copy(strokes = edit.strokes + it) } ?: edit
+                    val now = drawing?.let { if (tool == Tool.BLOCKS) edit.copy(blocks = edit.blocks + it) else edit.copy(strokes = edit.strokes + it) } ?: edit
                     drawIntoCanvas {
                         val canvas = it.nativeCanvas
                         canvas.save()
@@ -343,17 +351,11 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                     Tool.DRAW -> Column {
                         ColorRow(color) { color = it }
                         SeekLine(width, { width = it }, stringResource(R.string.thickness), Modifier.padding(horizontal = SidePadding))
-                        // As high as with the button, or the photo would jump
-                        Box(Modifier.fillMaxWidth().height(48.dp), Alignment.Center) {
-                            if (look.zoom > 1f) {
-                                val zoom = String.format(Locale.ENGLISH, "%.1f×", look.zoom)
-                                Box(Modifier.fillMaxHeight().clickable(role = Role.Button) { look = Look() }.padding(horizontal = SidePadding), Alignment.Center) {
-                                    Caps(stringResource(R.string.whole_photo, zoom), style = MaterialTheme.typography.labelSmall)
-                                }
-                            } else {
-                                Caps(stringResource(R.string.zoom_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        ZoomRow(look, stringResource(R.string.zoom_hint)) { look = Look() }
+                    }
+                    Tool.BLOCKS -> Column {
+                        SeekLine(blocksWidth, { blocksWidth = it }, stringResource(R.string.thickness), Modifier.padding(horizontal = SidePadding))
+                        ZoomRow(look, stringResource(R.string.blocks_hint)) { look = Look() }
                     }
                     Tool.TEXT, Tool.EMOJI -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (tool == Tool.TEXT) {
@@ -395,7 +397,9 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), Arrangement.SpaceAround, Alignment.CenterVertically) {
             for (entry in Tool.entries) {
                 Box(
-                    Modifier.drawBehindLine(entry == tool).semantics { selectedTool(entry == tool) },
+                    // Seven of them are wider than a small screen
+                    Modifier.weight(1f).drawBehindLine(entry == tool).semantics { selectedTool(entry == tool) },
+                    Alignment.Center,
                 ) {
                     IconAction(entry.icon, stringResource(entry.label), {
                         chosen = -1
@@ -701,6 +705,21 @@ private suspend fun PointerInputScope.stickerGestures(
             onChange(key, index, sticker.copy(matrix = matrix.toList()))
         }
         event.changes.forEach { it.consume() }
+    }
+}
+
+// As high as with the button, or the photo would jump
+@Composable
+private fun ZoomRow(look: Look, hint: String, onWhole: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(48.dp), Alignment.Center) {
+        if (look.zoom > 1f) {
+            val zoom = String.format(Locale.ENGLISH, "%.1f×", look.zoom)
+            Box(Modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onWhole).padding(horizontal = SidePadding), Alignment.Center) {
+                Caps(stringResource(R.string.whole_photo, zoom), style = MaterialTheme.typography.labelSmall)
+            }
+        } else {
+            Caps(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

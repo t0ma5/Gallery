@@ -105,6 +105,19 @@ class EditorTest : ScreenTest() {
     }
 
     @Test
+    fun `blocks hide a part`() {
+        waitForPhotos()
+        rule.onNodeWithContentDescription("Photo, IMG_5.jpg").performClick()
+        rule.onNodeWithContentDescription("Edit").performClick()
+        waitFor(5_000) { rule.onAllNodesWithText("1200 × 900").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Hide with blocks").performClick()
+        rule.onAllNodesWithContentDescription("Photo, IMG_5.jpg").onLast().performTouchInput { swipe(center - Offset(250f, 120f), center + Offset(150f, 100f)) }
+        picture("editor-blocks")
+        rule.onNodeWithContentDescription("Undo").performClick()
+        rule.onNodeWithContentDescription("Save").assertDoesNotExist()
+    }
+
+    @Test
     fun `the look stays on the photo`() {
         val photo = RectF(0f, 100f, 400f, 300f)
         // Twice as large around the left edge

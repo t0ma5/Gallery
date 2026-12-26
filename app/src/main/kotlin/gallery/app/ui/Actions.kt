@@ -69,6 +69,8 @@ import gallery.app.data.canTurn
 import gallery.app.data.cleanCopy
 import gallery.app.data.coversWithFolderMoved
 import gallery.app.data.folderKey
+import gallery.app.data.load
+import gallery.app.data.readBackup
 import gallery.app.data.readSource
 import gallery.app.data.removeLocation
 import gallery.app.data.removeOldCopies
@@ -77,6 +79,8 @@ import gallery.app.data.sizeName
 import gallery.app.data.strippedJpeg
 import gallery.app.data.withCover
 import gallery.app.data.withFolderMoved
+import gallery.app.data.writeBackup
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +96,8 @@ private const val MOST_LAST = 3
 
 // Long enough to read and tap, short enough not to be in the way
 private const val UNDO_TIME = 5_000
+
+private const val MOST_BACKUP = 20_000_000
 
 // Short messages at the bottom; a new one replaces the one before
 class Messages(private val scope: CoroutineScope, private val host: SnackbarHostState, private val undoLabel: String, private val accessibility: AccessibilityManager) {
@@ -141,6 +147,10 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     var ask by mutableStateOf<Ask?>(null)
 
     var open by mutableStateOf<Open?>(null)
+
+    // The list of the largest files, under what is open
+    var showsLarge by mutableStateOf(false)
+    val sharesClean get() = app.settings.cleanShare
     private val changes get() = app.changes
 
     private fun text(id: Int) = context.getString(id)
@@ -249,7 +259,11 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         }
     }
 
-    fun share(photos: List<Photo>) = send(photos.map { it.uri }, photos.map { it.mime })
+    fun share(photos: List<Photo>) {
+        if (sharesClean) shareClean(photos) else shareWhole(photos)
+    }
+
+    fun shareWhole(photos: List<Photo>) = send(photos.map { it.uri }, photos.map { it.mime })
 
     private fun send(list: List<Uri>, types: List<String>) {
         val uris = ArrayList(list)
@@ -368,8 +382,67 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         messages.show(context.getString(R.string.cover_set, photo.folder))
     }
 
+    fun saveBackup(uri: Uri) = work {
+        val content = writeBackup(app.settings, app.tags, app.library.allPhotos)
+        val isDone = withContext(Dispatchers.IO) {
+            try {
+                (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Can't write $uri")).use { it.write(content.toByteArray()) }
+                true
+            } catch (e: IOException) {
+                Log.w("Gallery", "No backup", e)
+                false
+            } catch (e: RuntimeException) {
+                Log.w("Gallery", "No backup", e)
+                false
+            }
+        }
+        messages.show(text(if (isDone) R.string.saved else R.string.not_saved))
+    }
+
+    fun loadBackup(uri: Uri) = work {
+        val backup = withContext(Dispatchers.IO) {
+            try {
+                val bytes = (context.contentResolver.openInputStream(uri) ?: throw IOException("Can't read $uri")).use { input ->
+                    val all = ByteArrayOutputStream()
+                    val part = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(part)
+                        if (count < 0) break
+                        all.write(part, 0, count)
+                        // Someone chose a video
+                        if (all.size() > MOST_BACKUP) throw IOException("Too long for a backup")
+                    }
+                    all.toByteArray()
+                }
+                readBackup(String(bytes))
+            } catch (e: IOException) {
+                Log.w("Gallery", "Not loaded", e)
+                null
+            } catch (e: RuntimeException) {
+                Log.w("Gallery", "Not loaded", e)
+                null
+            }
+        }
+        if (backup == null) {
+            messages.show(text(R.string.no_backup))
+            return@work
+        }
+        backup.load(app.settings, app.tags, app.library.allPhotos, app.library.seesAll)
+        app.library.refresh()
+        messages.show(count(R.plurals.backup_loaded, backup.tags.size))
+    }
+
     // Android has a page of its own for this, a box to say yes doesn't exist
     fun askAllFiles() = start(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null)))
+
+    // For questions of Android that a phone may not have
+    fun choose(ask: () -> Unit) {
+        try {
+            ask()
+        } catch (_: ActivityNotFoundException) {
+            messages.show(text(R.string.no_app))
+        }
+    }
 
     fun start(intent: Intent) {
         try {
@@ -402,6 +475,7 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
     }
     // Kept while the app is locked, and when Android ends it, as it does after access was taken back in its settings
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var hadLarge by rememberSaveable { mutableStateOf(false) }
     val actions = remember(context, messages) {
         PhotoActions(app, context, messages).apply {
             open = when (page) {
@@ -409,14 +483,19 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
                 "duplicates" -> Open.Duplicates
                 else -> null
             }
+            showsLarge = hadLarge
         }
     }
+    val hasLarge = actions.showsLarge
     val now = when (actions.open) {
         Open.Settings -> "settings"
         Open.Duplicates -> "duplicates"
         else -> null
     }
-    SideEffect { page = now }
+    SideEffect {
+        page = now
+        hadLarge = hasLarge
+    }
     return actions
 }
 

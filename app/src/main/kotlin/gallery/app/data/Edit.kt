@@ -3,6 +3,7 @@
 package gallery.app.data
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
@@ -10,10 +11,14 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.runtime.Immutable
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -46,6 +51,8 @@ data class Edit(
     // In PhotoFilters
     val filter: Int = 0,
     val tone: Tone = Tone(),
+    // What is under these is only seen as large blocks. Their color has no meaning.
+    val blocks: List<Stroke> = emptyList(),
     val strokes: List<Stroke> = emptyList(),
     val stickers: List<Sticker> = emptyList(),
 ) {
@@ -122,7 +129,21 @@ fun toneMatrix(tone: Tone): ColorMatrix {
     return matrix
 }
 
-class Painter(private val typeface: Typeface?) {
+// How large a block is, in pixels of the original. Nearly as wide as the finger's line, so that a letter that was covered
+// in one go is one or two blocks, and never small on a large photo: small blocks could be turned back into the text.
+fun blockSize(width: Int, height: Int, line: Float) = maxOf(maxOf(width, height) / 32f, line * 0.75f)
+
+// The photo with a pixel for each block, which has the color of all that is in it
+private fun mosaicOf(bitmap: Bitmap, across: Int, down: Int): Bitmap {
+    var small = bitmap
+    // By halves, as making it small at once would only look at a few pixels of each block
+    while (small.width >= across * 2 && small.height >= down * 2) {
+        small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+    }
+    return Bitmap.createScaledBitmap(small, across, down, true)
+}
+
+class Painter(val typeface: Typeface?) {
     private val image = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -135,12 +156,39 @@ class Painter(private val typeface: Typeface?) {
         typeface = this@Painter.typeface
     }
 
+    private val cover = Paint(line)
+
+    // Of one photo, by the number of blocks across
+    private val mosaics = HashMap<Int, Bitmap>()
+    private var mosaicsOf: Bitmap? = null
+
+    private fun drawBlocks(canvas: Canvas, bitmap: Bitmap, stroke: Stroke, width: Int, height: Int) {
+        if (mosaicsOf !== bitmap) {
+            mosaics.clear()
+            mosaicsOf = bitmap
+        }
+        val block = blockSize(width, height, stroke.width)
+        val across = ceil(width / block).toInt().coerceAtLeast(1)
+        val down = ceil(height / block).toInt().coerceAtLeast(1)
+        val mosaic = mosaics.getOrPut(across) { mosaicOf(bitmap, across, down) }
+        cover.shader = BitmapShader(mosaic, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(width.toFloat() / mosaic.width, height.toFloat() / mosaic.height) })
+        }
+        cover.isFilterBitmap = false
+        cover.colorFilter = image.colorFilter
+        // Over a transparent part the blocks are transparent too, and what they cover must not be seen through them
+        cover.xfermode = if (bitmap.hasAlpha()) PorterDuffXfermode(PorterDuff.Mode.SRC) else null
+        cover.strokeWidth = stroke.width
+        canvas.drawPath(pathOf(stroke.points), cover)
+    }
+
     // bitmap: the photo, its filter already applied, in any size. width, height: of the original. matrix: from the original to the canvas.
     fun draw(canvas: Canvas, bitmap: Bitmap, edit: Edit, width: Int, height: Int, matrix: Matrix) {
         canvas.save()
         canvas.concat(matrix)
         image.colorFilter = if (edit.tone == Tone()) null else ColorMatrixColorFilter(toneMatrix(edit.tone))
         canvas.drawBitmap(bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), image)
+        for (stroke in edit.blocks) drawBlocks(canvas, bitmap, stroke, width, height)
         for (stroke in edit.strokes) {
             line.color = stroke.color
             line.strokeWidth = stroke.width
@@ -200,6 +248,7 @@ fun render(source: Source, edit: Edit, painter: Painter): Bitmap {
     if (!original.hasAlpha()) {
         out.eraseColor(Color.BLACK)
     }
-    painter.draw(Canvas(out), filtered, edit, width, height, matrix)
+    // One of its own: the screen goes on using the other
+    Painter(painter.typeface).draw(Canvas(out), filtered, edit, width, height, matrix)
     return out
 }

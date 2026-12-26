@@ -96,6 +96,22 @@
     <string name="look">Look</string>
     <string name="privacy">Privacy</string>
     <string name="access">Access</string>
+    <string name="repeat_videos">Repeat videos</string>
+    <string name="repeat_note">A video begins again at its end</string>
+    <string name="clean_share">Always share without details</string>
+    <string name="clean_share_note">Share makes a copy without place, camera and date, also of videos. GIFs and some videos are left out.</string>
+    <string name="backup">Backup</string>
+    <string name="save_backup">Save tags and settings</string>
+    <string name="save_backup_note">To a file, also the hidden and pinned folders. Not the photos. Everyone who has the file can read it.</string>
+    <string name="load_backup">Load tags and settings</string>
+    <string name="load_backup_note">Tags belong to a photo by its folder and name, so copy the photos first</string>
+    <string name="no_backup">This is not a backup of Gallery</string>
+    <plurals name="backup_loaded">
+        <item quantity="one">Loaded, with tags for %,d photo</item>
+        <item quantity="other">Loaded, with tags for %,d photos</item>
+    </plurals>
+    <string name="updates">Check for updates</string>
+    <string name="updates_note">You have %s. Your browser shows the newest one.</string>
     <string name="github">Source code on GitHub</string>
     <string name="folder_tiles">Folders as tiles</string>
     <string name="folder_tiles_note">Off: folders as a list</string>
@@ -177,6 +193,8 @@
     <string name="contrast">Contrast</string>
     <string name="saturation">Saturation</string>
     <string name="warmth">Warmth</string>
+    <string name="blocks">Hide with blocks</string>
+    <string name="blocks_hint">Swipe over it, zoom with two fingers</string>
     <string name="zoom_hint">Zoom with two fingers</string>
     <string name="whole_photo">%1$s · Show the whole photo</string>
     <string name="thickness">Thickness</string>
@@ -200,6 +218,10 @@
     <string name="remove_tag">Remove the tag %s</string>
     <string name="duplicates">Duplicates</string>
     <string name="comparing">Comparing, %d %%</string>
+    <string name="large_files">Large files</string>
+    <string name="large_note">The largest first. Tap the picture to look at one, or the name to choose it.</string>
+    <string name="large_sum">%1$d chosen, %2$s</string>
+    <string name="open_file">Open %s</string>
     <string name="no_duplicates">No duplicates</string>
     <string name="keep">Keep</string>
     <string name="to_bin">To the bin</string>
@@ -216,6 +238,7 @@
     <string name="save_frame">Save this picture</string>
     <string name="frame_saved">Saved as a photo</string>
     <string name="share_clean">Share without details</string>
+    <string name="share_whole">Share with details</string>
     <string name="preparing">Making a copy without details…</string>
     <string name="cant_clean">The details of these can\'t be removed, so nothing is shared</string>
     <string name="some_not_clean">Some are left out, as their details can\'t be removed</string>
