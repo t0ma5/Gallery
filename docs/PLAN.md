@@ -93,7 +93,7 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **Tidy up** puts photos in the bin all at once at the end, so Android asks one time only. A month that is done shows only new photos later.
 - **Long videos** (over 5 minutes) go on where they were stopped, but not in the first 10 and the last 15 seconds. The last 200 are remembered.
 - **Folders inside folders** is a setting, off at first (owner, 28 December 2026). A folder that only holds one other folder is skipped. The photos of a
-  folder that also has folders in it are in "Directly in ...". Pinned ones come first among those beside them. Hidden folders stay a plain list.
+  folder that also has folders in it are in "In ...". Pinned ones come first among those beside them. Hidden folders stay a plain list.
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
 - **Whole folders** are renamed and moved at once with access to all files, with everything in them. Without it only the photos

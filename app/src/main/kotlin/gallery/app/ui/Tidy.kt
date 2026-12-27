@@ -154,12 +154,11 @@ fun TidyScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
             key(current.id) {
-                AsyncImage(
-                    remember(current) { if (current.isVideo) current.thumb(1024) else current.picture() },
-                    null,
-                    Modifier.weight(1f).fillMaxWidth().clickable(role = Role.Button) { openId = current.id }.semantics { contentDescription = label },
-                    contentScale = ContentScale.Fit,
-                )
+                Box(Modifier.weight(1f).fillMaxWidth().clickable(role = Role.Button) { openId = current.id }.semantics { contentDescription = label }) {
+                    // The small one is there at once, the large one comes over it
+                    AsyncImage(remember(current) { current.thumb(1024) }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    if (!current.isVideo) AsyncImage(remember(current) { current.picture() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                }
             }
             Row(Modifier.background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(SidePadding), Arrangement.spacedBy(8.dp)) {
                 LineButton(stringResource(R.string.to_bin), { decisions = decisions + -current.id }, Modifier.weight(1f))

@@ -242,7 +242,7 @@ class TidyTest : ScreenTest() {
         rule.onNodeWithText("Screenshots").assertDoesNotExist()
         picture("tree")
         rule.onNodeWithText("Pictures").performClick()
-        rule.onNodeWithText("Directly in Pictures").assertIsDisplayed()
+        rule.onNodeWithText("In Pictures").assertIsDisplayed()
         picture("tree-inside")
         rule.onNodeWithText("Lapland").performClick()
         rule.onNodeWithText("Ruka").performClick()
@@ -250,7 +250,7 @@ class TidyTest : ScreenTest() {
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Levi").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Directly in Pictures").performClick()
+        rule.onNodeWithText("In Pictures").performClick()
         rule.onNodeWithContentDescription("Photo, Pine.jpg").assertIsDisplayed()
         rule.onNodeWithContentDescription("Photo, Ruka.jpg").assertDoesNotExist()
         rule.onNodeWithContentDescription("Back").performClick()
@@ -258,7 +258,7 @@ class TidyTest : ScreenTest() {
         rule.onNodeWithText("Lapland").performClick()
         menu("Hide folder")
         rule.onNodeWithText("Lapland").assertDoesNotExist()
-        rule.onNodeWithText("Directly in Pictures").assertIsDisplayed()
+        rule.onNodeWithText("In Pictures").assertIsDisplayed()
         assertEquals(setOf("external_primary:Pictures/Lapland/"), app.settings.hidden)
     }
 

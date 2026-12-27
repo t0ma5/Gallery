@@ -268,6 +268,7 @@ class ScreensTest : ScreenTest() {
         assertTrue(app.settings.lock)
         // The screen lock of the phone is gone: nobody can be asked, and it can still be turned off
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
+        rule.mainClock.advanceTimeBy(5_000)
         settings("App lock")
         assertFalse(app.settings.lock)
     }

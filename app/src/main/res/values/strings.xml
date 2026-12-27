@@ -156,7 +156,7 @@
     <string name="folder_tree">Folders inside folders</string>
     <string name="folder_tree_note">First only the top folders. Open one to see the folders in it.</string>
     <!-- The photos that are in a folder itself, not in the folders inside it -->
-    <string name="directly_in">Directly in %s</string>
+    <string name="directly_in">In %s</string>
     <string name="no_media_note">Folders with a .nomedia file, which gallery apps skip. Needs access to all files.</string>
     <string name="no_media_folders">Folders hidden by apps</string>
     <string name="only_favorites">Only favorites</string>

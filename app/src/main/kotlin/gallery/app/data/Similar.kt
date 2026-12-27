@@ -81,7 +81,7 @@ fun isAlike(a: Look, b: Look, apart: Long): Boolean {
     if (abs(a.red - b.red) > 20 || abs(a.green - b.green) > 20 || abs(a.blue - b.blue) > 20) return false
     val different = (a.across xor b.across).countOneBits() + (a.down xor b.down).countOneBits()
     // With little in them, few steps already make another photo
-    return different <= minOf(if (apart <= SERIES) MOST_DIFFERENT_IN_SERIES else MOST_DIFFERENT, (a.detail + b.detail) / 4)
+    return different <= minOf(if (apart <= SERIES) MOST_DIFFERENT_IN_SERIES else MOST_DIFFERENT, (a.detail + b.detail) / 8)
 }
 
 // Until the app is closed: the second time is fast
