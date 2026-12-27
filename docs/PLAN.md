@@ -84,13 +84,16 @@ straightening, first release. 26 December: blocks, sharing always without detail
   Deleted for good in this app, they are gone too. When Android empties its bin by itself, they stay.
   A photo in the bin and a new one with the same place and name share their tags.
 - **The bin** doesn't show what was in hidden folders. That has a bin of its own, in the menu of the hidden folders.
-- **Lock hidden folders** is a switch of its own and works without the app lock. They ask each time they are opened. After a minute in
+- **Lock hidden folders** is a switch of its own and works without the app lock. They ask each time they are opened, and until then
+  their names are not in the list of folders to move to. After a minute in
   the background the app is locked while they are open; closing them there needs no key, as the rest isn't locked. Neither lock is in the backup.
 - **The date** is written into the file, as Android reads it from there: EXIF with the distance to Greenwich, or the time in the header of a
-  video. A name with only a day gives noon, and changes nothing when the day is right already. Pixel phones name files by the time of Greenwich.
+  video. A name with only a day gives noon, and changes nothing when the day is right already. One with a time
+  changes nothing when only the time zone differs. Not offered in folders with a `.nomedia` file, where Android reads no dates. Pixel phones name files by the time of Greenwich.
 - **Similar photos** are compared by their small pictures from Android, averaged to 9 x 9 fields. Shots within 30 seconds may differ more.
   Plain pictures such as white pages are left out, and so are videos. Nothing is chosen for the user, and one of each group stays.
-- **Tidy up** puts photos in the bin all at once at the end, so Android asks one time only. A month that is done shows only new photos later.
+- **Tidy up** puts photos in the bin all at once at the end, so Android asks one time only. What was decided is kept until the month is
+  finished, so it can go on another day. A month that is done shows only new photos later.
 - **Long videos** (over 5 minutes) go on where they were stopped, but not in the first 10 and the last 15 seconds. The last 200 are remembered.
 - **Folders inside folders** is a setting, off at first (owner, 28 December 2026). A folder that only holds one other folder is skipped. The photos of a
   folder that also has folders in it are in "In ...". Pinned ones come first among those beside them. Hidden folders stay a plain list.

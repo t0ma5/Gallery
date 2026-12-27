@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,7 +70,12 @@ fun tidiedUntil(saved: Set<String>, month: String): Long = saved.find { it.start
 
 fun withTidied(saved: Set<String>, month: String, last: Long): Set<String> = saved.filterTo(HashSet()) { !it.startsWith("$month ") }.apply { add("$month $last") }
 
-private val DecisionsSaver = listSaver<List<Long>, Long>({ it }, { it })
+// Saved as the month and the numbers of the photos in the order they were looked at, with a minus for the bin. So it can go on
+// another day.
+fun decisionsOf(saved: Set<String>, month: String): List<Long> = saved.find { it.startsWith("$month ") }?.split(' ')?.drop(1)?.mapNotNull { it.toLongOrNull() }.orEmpty()
+
+fun withDecisions(saved: Set<String>, month: String, decisions: List<Long>): Set<String> =
+    saved.filterTo(HashSet()) { !it.startsWith("$month ") }.apply { if (decisions.isNotEmpty()) add("$month ${decisions.joinToString(" ")}") }
 
 @Composable
 fun TidyScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
@@ -85,26 +89,21 @@ fun TidyScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
     val hidden = settings.hidden
     val months = remember(all, hidden) { monthsOf(all.filterNot { isHidden(it, hidden) }) }
     var monthKey by rememberSaveable { mutableStateOf<String?>(null) }
-    // Stays when the month is left, to go on with it
-    var decidedIn by rememberSaveable { mutableStateOf<String?>(null) }
-    // The numbers of the photos in the order they were looked at, with a minus for the bin
-    var decisions by rememberSaveable(stateSaver = DecisionsSaver) { mutableStateOf(emptyList()) }
     var isAtEnd by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     val list = rememberLazyListState()
     val month = months.find { it.key == monthKey }
     if (month == null) {
-        MonthList(months, settings.tidied, list, onClose) {
-            if (decidedIn != it.key) {
-                decidedIn = it.key
-                decisions = emptyList()
-            }
+        MonthList(months, settings.tidied, settings.tidying, list, onClose) {
             isAtEnd = false
             openId = null
             monthKey = it.key
         }
         return
     }
+    val saved = settings.tidying
+    val decisions = remember(saved, month.key) { decisionsOf(saved, month.key) }
+    val decide = { all: List<Long> -> settings.tidying = withDecisions(settings.tidying, month.key, all) }
     val until = tidiedUntil(settings.tidied, month.key)
     // Later only what is new, or all once more
     val photos = remember(month, until) { month.photos.filter { it.id > until }.ifEmpty { month.photos } }
@@ -115,13 +114,15 @@ fun TidyScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
     val leave = { monthKey = null }
     val finish = { isWhole: Boolean, last: Long ->
         if (isWhole) settings.tidied = withTidied(settings.tidied, month.key, last)
-        decisions = emptyList()
-        monthKey = null
+        // What was kept stays decided when it goes on later
+        decide(if (isWhole) emptyList() else decisionsOf(settings.tidying, month.key).filter { it > 0 })
+        // Android may have asked while another month was opened
+        if (monthKey == month.key) monthKey = null
     }
     val undo: @Composable () -> Unit = {
         if (decisions.isNotEmpty()) {
             IconAction(R.drawable.ic_undo, stringResource(R.string.undo), {
-                decisions = decisions.dropLast(1)
+                decide(decisions.dropLast(1))
                 isAtEnd = false
             })
         }
@@ -161,8 +162,8 @@ fun TidyScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                 }
             }
             Row(Modifier.background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(SidePadding), Arrangement.spacedBy(8.dp)) {
-                LineButton(stringResource(R.string.to_bin), { decisions = decisions + -current.id }, Modifier.weight(1f))
-                LineButton(stringResource(R.string.keep), { decisions = decisions + current.id }, Modifier.weight(1f), strong = true)
+                LineButton(stringResource(R.string.to_bin), { decide(decisions + -current.id) }, Modifier.weight(1f))
+                LineButton(stringResource(R.string.keep), { decide(decisions + current.id) }, Modifier.weight(1f), strong = true)
             }
         }
     }
@@ -211,7 +212,7 @@ private fun TidyEnd(
 }
 
 @Composable
-private fun MonthList(months: List<Month>, tidied: Set<String>, list: LazyListState, onClose: () -> Unit, onOpen: (Month) -> Unit) {
+private fun MonthList(months: List<Month>, tidied: Set<String>, tidying: Set<String>, list: LazyListState, onClose: () -> Unit, onOpen: (Month) -> Unit) {
     val colors = MaterialTheme.colorScheme
     ToolScreen(stringResource(R.string.tidy_up), onClose) {
         if (months.isEmpty()) {
@@ -241,8 +242,9 @@ private fun MonthList(months: List<Month>, tidied: Set<String>, list: LazyListSt
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    if (month.photos.none { it.id > until }) {
-                        Caps(stringResource(R.string.done), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    val isBegun = tidying.any { it.startsWith("${month.key} ") }
+                    if (isBegun || month.photos.none { it.id > until }) {
+                        Caps(stringResource(if (isBegun) R.string.begun else R.string.done), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
                 }
             }

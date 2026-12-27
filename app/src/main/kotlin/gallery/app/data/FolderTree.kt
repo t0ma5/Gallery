@@ -14,7 +14,8 @@ private fun idOf(key: String) = (1L shl 40) + (key.hashCode().toLong() and 0xfff
 fun treeOf(folders: List<Folder>, pinned: Set<String> = emptySet()): List<Branch> =
     folders.groupBy { it.volume }.values.flatMap { inside ->
         // Photos at the very top of the storage are in no folder
-        inside.filter { it.path.isEmpty() }.map { Branch(it, it, emptyList()) } + branches(inside, "", pinned)
+        val (real, top) = inside.partition { it.path.endsWith('/') }
+        top.map { Branch(it, it, emptyList()) } + branches(real, "", pinned)
     }.sortedWith(PinnedAndNewest)
 
 private fun branches(inside: List<Folder>, above: String, pinned: Set<String>): List<Branch> =

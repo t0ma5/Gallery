@@ -25,10 +25,12 @@ import androidx.compose.ui.unit.dp
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Folder
+import gallery.app.data.Photo
 import gallery.app.data.Place
 import gallery.app.data.canHold
 import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
+import gallery.app.data.isHidden
 import gallery.app.data.matches
 import gallery.app.data.parentsFor
 
@@ -39,6 +41,12 @@ private const val USUAL_PARENT = "Pictures/"
 
 private enum class Step { PICK, NAME, PARENT }
 
+// Without those in hidden folders while these are locked: their names would be seen
+private fun photosToSee(app: GalleryApp): List<Photo> {
+    val all = app.library.allPhotos
+    return if (app.lock.asksForHidden && !app.lock.isHiddenOpen) all.filterNot { isHidden(it, app.settings.hidden) } else all
+}
+
 // Where to move or copy photos to
 @Composable
 fun FolderBox(app: GalleryApp, ask: Ask.Move, onClose: () -> Unit, onPick: (Place) -> Unit) {
@@ -46,7 +54,7 @@ fun FolderBox(app: GalleryApp, ask: Ask.Move, onClose: () -> Unit, onPick: (Plac
     val settings = app.settings
     val onlyVideos = ask.photos.all { it.isVideo }
     val from = ask.photos.map { it.folderId }.distinct().singleOrNull()
-    val all = library.allPhotos
+    val all = remember(library.photos, library.noMedia, settings.hidden, app.lock.isHiddenOpen) { photosToSee(app) }
     val seesAll = library.seesAll
     val folders = remember(all, seesAll) {
         foldersOf(all, settings.pinned).filter { canHold(it.path, onlyVideos, seesAll) && (ask.copy || it.id != from) }
@@ -157,7 +165,7 @@ private fun ParentList(parents: List<String>, onPick: (String) -> Unit) {
 // Where to put a whole folder. It stays in its volume: from one to another Android can only copy.
 @Composable
 fun MoveFolderBox(app: GalleryApp, folder: Folder, onClose: () -> Unit, onPick: (String) -> Unit) {
-    val all = app.library.allPhotos
+    val all = remember(app.library.photos, app.library.noMedia, app.settings.hidden, app.lock.isHiddenOpen) { photosToSee(app) }
     val parents = remember(all, app.library.seesAll) {
         val inside = all.filter { it.volume == folder.volume }
         val onlyVideos = inside.filter { it.path.startsWith(folder.path) }.all { it.isVideo }

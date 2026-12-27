@@ -297,7 +297,10 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val isSelecting = chosen.isNotEmpty() || inBin || pick?.many == true
     val showFolders = folder == null && (where == Where.FOLDERS || inHidden) && search.isNullOrBlank()
     val holder = rememberSaveableStateHolder()
-    val folderGrid = key(branch?.key) { rememberLazyGridState() }
+    val topGrid = rememberLazyGridState()
+    // Going back up shows each at the place where it was
+    val branchGrids = remember { HashMap<String, LazyGridState>() }
+    val folderGrid = if (branch == null) topGrid else branchGrids.getOrPut(branch.key) { LazyGridState() }
     val clear = { selected = emptySet() }
     val back = {
         when {
@@ -393,12 +396,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 )
                 showFolders -> {
                     val resources = LocalResources.current
-                    val choices = { it: Folder -> folderChoices(app, actions, resources, folders.find { real -> real.id == it.id } ?: it, folderGrid, inHidden) {} }
+                    // The menu of the open folder has them: they are for everything in it
+                    val choices = { it: Folder -> if (it.id == branch?.own?.id) emptyList() else folderChoices(app, actions, resources, it, folderGrid, inHidden) {} }
                     val directly = branch?.own?.let { it.copy(name = stringResource(R.string.directly_in, it.name)) }
                     val below = branch?.children ?: tree
                     val shown = if (hasTree) listOfNotNull(directly) + below.map { it.folder } else folders
                     FolderGrid(shown, folderGrid, settings, choices.takeIf { pick == null }) { chosenFolder ->
-                        val inside = below.find { it.folder.id == chosenFolder.id }
+                        val inside = below.find { it.folder === chosenFolder }
                         if (inside != null && inside.children.isNotEmpty()) trail = open.map { it.key } + inside.key else folderId = chosenFolder.id
                         onlyFavorites = false
                     }

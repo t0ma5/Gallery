@@ -26,8 +26,10 @@ import gallery.app.data.sameDate
 import gallery.app.data.setVideoDate
 import gallery.app.data.treeOf
 import gallery.app.data.typedDate
+import gallery.app.ui.decisionsOf
 import gallery.app.ui.monthsOf
 import gallery.app.ui.tidiedUntil
+import gallery.app.ui.withDecisions
 import gallery.app.ui.withTidied
 import java.io.File
 import java.io.RandomAccessFile
@@ -62,6 +64,8 @@ class TidyTest : ScreenTest() {
         // The day is right, 99 is no hour
         assertEquals("2024-06-15", named("20240615_99.jpg"))
         assertEquals("2024-06-15T11:30:05Z", java.time.Instant.ofEpochMilli(dateInName("PXL_20240615_113005123.jpg", helsinki)!!.millis).toString())
+        // Those of one day stay in their order
+        assertEquals(11_000L, dateInName("IMG-20240615-WA0012.jpg", helsinki)!!.millis - dateInName("IMG-20240615-WA0001.jpg", helsinki)!!.millis)
         assertEquals("2024-06-15", named("FB_IMG_1718450000000.jpg")!!.take(10))
         for (none in listOf("IMG_1234.jpg", "20241399.jpg", "received_102406151430051.jpg", "20990615_143005.jpg", "DSC00123.JPG", "2024.jpg")) assertNull(none, named(none))
     }
@@ -92,7 +96,7 @@ class TidyTest : ScreenTest() {
         picture("date")
         rule.onNodeWithText("From the file name").performClick()
         val photo = app.library.photos!!.first { it.name == "IMG-20240615-WA0001.jpg" }
-        waitFor(10_000) { ExifInterface(media.file(photo.id)).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == "2024:06:15 12:00:00" }
+        waitFor(10_000) { ExifInterface(media.file(photo.id)).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == "2024:06:15 12:00:01" }
         assertNotNull(ExifInterface(media.file(photo.id)).getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
         assertNotNull(BitmapFactory.decodeFile(media.file(photo.id).path))
         waitFor(5_000) { rule.onAllNodesWithText("Date changed").fetchSemanticsNodes().isNotEmpty() }
@@ -110,6 +114,12 @@ class TidyTest : ScreenTest() {
         waitFor(10_000) { ExifInterface(media.file(typed.id)).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == "2023:02:28 06:00:00" }
         // A photo that is on the right day already keeps its time
         assertTrue(datesInNames(listOf(photo.copy(taken = LocalDateTime.of(2024, 6, 15, 9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))).isEmpty())
+        // Neither does one from another time zone, or some seconds beside its name
+        val right = LocalDateTime.of(2024, 6, 15, 14, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        fun isOffered(apart: Long) = datesInNames(listOf(photo.copy(name = "IMG_20240615_143000.jpg", taken = right + apart))).isNotEmpty()
+        for (apart in listOf(0L, 2_000L, -1_500L, 11 * 3_600_000L, -5 * 3_600_000L - 1_800_000L + 1_000L)) assertFalse("$apart", isOffered(apart))
+        for (apart in listOf(60_000L, 40 * 3_600_000L, 400 * 86_400_000L, -7 * 60_000L)) assertTrue("$apart", isOffered(apart))
+        assertTrue(datesInNames(listOf(photo.copy(isNoMedia = true, taken = right + 60_000_000_000))).isEmpty())
     }
 
     @Test
@@ -188,7 +198,13 @@ class TidyTest : ScreenTest() {
         // In the middle: back shows what was chosen, and it can go on
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Not finished yet").assertIsDisplayed()
-        button("Go on").performClick()
+        // Left altogether, it goes on where it was
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Begun").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        menu("Tidy up")
+        rule.onNodeWithText(month.name).performClick()
+        rule.onNodeWithText("3 of 3", substring = true).assertIsDisplayed()
         button("To the bin").performClick()
         rule.onNodeWithText("You have seen them all").assertIsDisplayed()
         rule.onNodeWithText("2 items chosen for the bin, 10.0 MB", substring = true).assertIsDisplayed()
@@ -201,7 +217,29 @@ class TidyTest : ScreenTest() {
         rule.waitForIdle()
         rule.onNodeWithText("Done").assertIsDisplayed()
         assertEquals(month.photos.maxOf { it.id }, tidiedUntil(app.settings.tidied, month.key))
+        assertTrue(app.settings.tidying.isEmpty())
+        assertEquals(listOf(5L, -7L), decisionsOf(withDecisions(setOf("2026-05 1"), "2026-06", listOf(5L, -7L)), "2026-06"))
         assertEquals(setOf("2026-06 9", "2026-05 4"), withTidied(setOf("2026-06 3", "2026-05 4"), "2026-06", 9))
+    }
+
+    @Test
+    fun `what was kept is still known after a part went to the bin`() {
+        waitForPhotos()
+        for (i in 0 until 3) media.add("Trip_$i.jpg", "DCIM/Trip/", daysAgo(100, 10 + i))
+        media.changed()
+        waitForPhotos(24)
+        val month = monthsOf(app.library.photos!!).first { month -> month.photos.any { it.name == "Trip_0.jpg" } }
+        menu("Tidy up")
+        rule.onNodeWithText(month.name).performClick()
+        button("Keep").performClick()
+        button("To the bin").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        button("To the bin").performClick()
+        waitFor(5_000) { app.library.photos?.size == 23 }
+        waitFor(5_000) { app.settings.tidying.single() == "${month.key} ${month.photos[0].id}" }
+        rule.waitForIdle()
+        rule.onNodeWithText(month.name).performClick()
+        rule.onNodeWithText("2 of 2", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -236,6 +274,9 @@ class TidyTest : ScreenTest() {
         // DCIM only holds Camera, so it is skipped
         assertEquals(listOf("Camera" to 16, "Pictures" to 8), tree.map { it.folder.name to it.folder.count })
         assertEquals(listOf("Lapland", "Screenshots"), tree[1].children.map { it.folder.name })
+        // "Aa" and "BB" have the same number in Java, and still both can be shown
+        val twins = listOf("Aa/x", "Aa/y", "BB/x", "BB/y").mapIndexed { i, path -> app.library.photos!![0].copy(path = "Pictures/$path/", folderId = i.toLong()) }
+        assertEquals(2, treeOf(foldersOf(twins)).single().children.map { "${it.folder.id} ${it.folder.path}" }.distinct().size)
         assertEquals(listOf("Pictures"), openBranches(tree, listOf(tree[1].key, "gone")).map { it.folder.name })
         settings("Folders inside folders")
         button("Folders").performClick()
@@ -275,6 +316,13 @@ class TidyTest : ScreenTest() {
         menu("Hidden folders")
         rule.onNodeWithText("Screenshots").assertDoesNotExist()
         assertFalse(app.lock.isPrivate)
+        // Their names are not in the list of folders either
+        longPress("Photo, IMG_5.jpg")
+        menu("Copy to folder")
+        rule.onNodeWithText("Camera").assertIsDisplayed()
+        rule.onNodeWithText("Screenshots").assertDoesNotExist()
+        button("Cancel").performClick()
+        rule.onNodeWithContentDescription("Cancel").performClick()
         // Without a screen lock nobody can be asked
         phone.setIsDeviceSecure(false)
         menu("Hidden folders")

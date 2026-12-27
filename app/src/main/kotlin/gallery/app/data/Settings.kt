@@ -41,6 +41,9 @@ class Settings(context: Context) {
     // Months that were tidied up, see tidiedUntil
     var tidied by Saved<Set<String>>(store, "tidied", emptySet())
 
+    // What was decided in those that are not finished, see decisionsOf
+    var tidying by Saved<Set<String>>(store, "tidying", emptySet())
+
     // What a folder shows besides its picture
     var folderNames by Saved(store, "folderNames", true)
     var folderCounts by Saved(store, "folderCounts", true)

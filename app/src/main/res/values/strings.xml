@@ -271,6 +271,7 @@
     <!-- Which photo, of how many -->
     <string name="one_of">%1$,d of %2$,d</string>
     <string name="tidy_done">You have seen them all</string>
+    <string name="begun">Begun</string>
     <string name="tidy_break">Not finished yet</string>
     <string name="tidy_nothing">Nothing chosen for the bin.</string>
     <plurals name="tidy_sum">

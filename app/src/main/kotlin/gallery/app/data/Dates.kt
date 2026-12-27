@@ -13,14 +13,15 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 private val Day = TimeUnit.DAYS.toMillis(1)
 
 // Android's media index has no dates before 1970. One in the future is a typing mistake.
 fun isPossibleDate(millis: Long, now: Long = System.currentTimeMillis()) = millis in Day..now + Day
 
-// Others have no place for it that this app can write
-fun Photo.canSetDate() = canTurn() || canCleanVideo()
+// Others have no place for it that this app can write. In folders with a .nomedia file Android doesn't read the date.
+fun Photo.canSetDate() = !isNoMedia && (canTurn() || canCleanVideo())
 
 // 20240615_143000, 2024-06-15 at 14.30.00, 20240615-WA0012. The numbers after the time are thousandths of a second.
 private val InName = Regex("""(?<!\d)((?:19|20)\d\d)([-_.]?)(\d\d)\2(\d\d)(?:(?:[-_. T]| at )?(\d\d)([-_.:]?)(\d\d)\6(\d\d)(?:[-_.]?\d{3})?)?(?!\d)""")
@@ -28,10 +29,13 @@ private val InName = Regex("""(?<!\d)((?:19|20)\d\d)([-_.]?)(\d\d)\2(\d\d)(?:(?:
 // Thousandths of a second since 1970, as Facebook and others name their files
 private val Millis = Regex("""(?<!\d)1\d{12}(?!\d)""")
 
-// time: null when the name only has the day
-class NamedDate(val day: LocalDate, val time: LocalTime?, private val isUtc: Boolean, private val zone: ZoneId) {
-    // At noon it is the same day nearly everywhere
-    val millis get() = LocalDateTime.of(day, time ?: LocalTime.NOON).atZone(if (isUtc && time != null) ZoneOffset.UTC else zone).toInstant().toEpochMilli()
+// WhatsApp counts the photos of a day
+private val Counted = Regex("""-WA(\d{4})(?!\d)""")
+
+// time: null when the name only has the day. count: which one of that day.
+class NamedDate(val day: LocalDate, val time: LocalTime?, private val isUtc: Boolean, private val zone: ZoneId, private val count: Int = 0) {
+    // At noon it is the same day nearly everywhere. A second for each keeps them in order.
+    val millis get() = LocalDateTime.of(day, time ?: LocalTime.NOON.plusSeconds(count.toLong())).atZone(if (isUtc && time != null) ZoneOffset.UTC else zone).toInstant().toEpochMilli()
 }
 
 fun dateInName(name: String, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): NamedDate? {
@@ -45,6 +49,7 @@ fun dateInName(name: String, zone: ZoneId = ZoneId.systemDefault(), now: Long = 
                 if (hour.isEmpty()) null else LocalTime.of(hour.toInt(), minute.toInt(), second.toInt()),
                 isUtc,
                 zone,
+                Counted.find(name)?.groupValues?.get(1)?.toInt() ?: 0,
             )
         } catch (_: DateTimeException) {
             continue
@@ -57,12 +62,23 @@ fun dateInName(name: String, zone: ZoneId = ZoneId.systemDefault(), now: Long = 
     }
 }
 
+private const val QUARTER = 15 * 60_000L
+private const val CLOSE = 5_000L
+
+// Cameras write the name some seconds before or after the date. And a name doesn't tell the time zone: a photo from a trip is
+// right when it is off by the hours between there and here. All zones are quarters of an hour apart, 26 hours at most.
+private fun isSameTime(named: Long, taken: Long): Boolean {
+    val apart = abs(named - taken)
+    val rest = apart % QUARTER
+    return apart <= 26 * 4 * QUARTER + CLOSE && (rest <= CLOSE || QUARTER - rest <= CLOSE)
+}
+
 // Only those that have another date now
 fun datesInNames(photos: List<Photo>, zone: ZoneId = ZoneId.systemDefault()): Map<Long, Long> = photos.filter { it.canSetDate() }.mapNotNull { photo ->
     val named = dateInName(photo.name, zone) ?: return@mapNotNull null
     val now = Instant.ofEpochMilli(photo.taken).atZone(zone)
     // The time it has is better than none
-    val isRight = if (named.time == null) now.toLocalDate() == named.day else photo.taken / 1000 == named.millis / 1000
+    val isRight = if (named.time == null) now.toLocalDate() == named.day else isSameTime(named.millis, photo.taken)
     if (isRight) null else photo.id to named.millis
 }.toMap()
 

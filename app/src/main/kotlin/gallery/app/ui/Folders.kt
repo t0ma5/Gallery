@@ -69,12 +69,14 @@ fun FolderGrid(folders: List<Folder>, state: LazyGridState, settings: Settings, 
             horizontalArrangement = Arrangement.spacedBy(Gap),
             verticalArrangement = Arrangement.spacedBy(if (isList) 0.dp else Gap),
         ) {
-            items(folders, { it.id }) { folder ->
+            // The path too: the numbers of folders that only hold others may be the same by chance
+            items(folders, { "${it.id} ${it.path}" }) { folder ->
+                val hasChoices = choices != null && choices(folder).isNotEmpty()
                 var hasMenu by remember { mutableStateOf(false) }
                 Box {
                     val press = Modifier.combinedClickable(
-                        onLongClickLabel = stringResource(R.string.menu).takeIf { choices != null },
-                        onLongClick = if (choices != null) ({ hasMenu = true }) else null,
+                        onLongClickLabel = stringResource(R.string.menu).takeIf { hasChoices },
+                        onLongClick = if (hasChoices) ({ hasMenu = true }) else null,
                     ) { onOpen(folder) }
                     if (isList) FolderRow(folder, side, settings, press) else FolderTile(folder, side, columns, settings, press)
                     if (choices != null) {
