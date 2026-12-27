@@ -132,9 +132,9 @@ fun GalleryScreens(
                 Box(Modifier.fillMaxSize().pointerInput(Unit) { }.quietIf(actions.open != null)) {
                     val leave = { actions.tool = null }
                     when (tool) {
-                        Tool.SIMILAR -> SimilarScreen(app, actions, leave)
-                        Tool.LARGE -> LargeFilesScreen(app, actions, leave)
-                        Tool.TIDY -> TidyScreen(app, actions, leave)
+                        Page.SIMILAR -> SimilarScreen(app, actions, leave)
+                        Page.LARGE -> LargeFilesScreen(app, actions, leave)
+                        Page.TIDY -> TidyScreen(app, actions, leave)
                     }
                 }
             }
@@ -581,9 +581,9 @@ private fun MainMenu(
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
                 Choice(R.string.duplicates, divider = true) { actions.open = Open.Duplicates },
-                Choice(R.string.similar) { actions.tool = Tool.SIMILAR },
-                Choice(R.string.large_files) { actions.tool = Tool.LARGE },
-                Choice(R.string.tidy_up) { actions.tool = Tool.TIDY },
+                Choice(R.string.similar) { actions.tool = Page.SIMILAR },
+                Choice(R.string.large_files) { actions.tool = Page.LARGE },
+                Choice(R.string.tidy_up) { actions.tool = Page.TIDY },
                 Choice(R.string.settings, divider = true) { actions.open = Open.Settings },
             )
         }

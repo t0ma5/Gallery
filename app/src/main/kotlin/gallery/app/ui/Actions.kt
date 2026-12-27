@@ -148,14 +148,14 @@ sealed interface Open {
 }
 
 // Pages with photos of their own, under what is open
-enum class Tool { SIMILAR, LARGE, TIDY }
+enum class Page { SIMILAR, LARGE, TIDY }
 
 class PhotoActions(private val app: GalleryApp, private val context: Context, val messages: Messages) {
     var ask by mutableStateOf<Ask?>(null)
 
     var open by mutableStateOf<Open?>(null)
 
-    var tool by mutableStateOf<Tool?>(null)
+    var tool by mutableStateOf<Page?>(null)
     val videoPlaces get() = app.videoPlaces
     val sharesClean get() = app.settings.cleanShare
     private val changes get() = app.changes
@@ -537,7 +537,7 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
     }
     // Kept while the app is locked, and when Android ends it, as it does after access was taken back in its settings
     var page by rememberSaveable { mutableStateOf<String?>(null) }
-    var hadTool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    var hadTool by rememberSaveable { mutableStateOf<Page?>(null) }
     val actions = remember(context, messages) {
         PhotoActions(app, context, messages).apply {
             open = when (page) {
