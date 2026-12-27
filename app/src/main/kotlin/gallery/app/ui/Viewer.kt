@@ -68,6 +68,7 @@ import gallery.app.data.Photo
 import gallery.app.data.Settings
 import gallery.app.data.canCleanVideo
 import gallery.app.data.canLoseLocation
+import gallery.app.data.canSetDate
 import gallery.app.data.picture
 import gallery.app.data.thumb
 import java.time.Instant
@@ -162,7 +163,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
             val item = photos[page]
             val isShown = pager.settledPage == page
             if (item.isVideo) {
-                VideoPage(item, isShown, isCovered, showBars, settings.muted, settings.repeatVideos, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
+                VideoPage(item, isShown, isCovered, showBars, settings.muted, settings.repeatVideos, actions.videoPlaces, { settings.muted = it }, toggle, { videoPlace[0] = it }) { actions.openWith(item) }
             } else {
                 PhotoPage(item, isShown && !isCovered, showBars, settings, toggle, { motion = item.id to it }) { actions.open = Open.Panorama(item) }
             }
@@ -190,6 +191,7 @@ fun Viewer(photos: List<Photo>, start: Int, settings: Settings, actions: PhotoAc
                             Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(listOf(photo), copy = false) }.takeIf { isOurs },
                             Choice(R.string.copy_to) { actions.ask = Ask.Move(listOf(photo), copy = true) }.takeIf { isOurs },
                             Choice(R.string.rename) { actions.ask = Ask.Rename(photo) }.takeIf { isOurs },
+                            Choice(R.string.change_date) { actions.ask = Ask.Date(listOf(photo)) }.takeIf { isOurs && photo.canSetDate() },
                             Choice(R.string.use_as_cover) { actions.useAsCover(photo) }.takeIf { isOurs },
                             Choice(R.string.tags) { actions.ask = Ask.Tag(listOf(photo)) }.takeIf { isOurs },
                             if (settings.cleanShare) {

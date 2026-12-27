@@ -66,6 +66,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import gallery.app.R
 import gallery.app.data.Photo
+import gallery.app.data.VideoPlaces
 import gallery.app.data.clockTime
 import gallery.app.data.thumb
 import java.util.Locale
@@ -87,6 +88,7 @@ fun VideoPage(
     showBars: Boolean,
     isMuted: Boolean,
     repeats: Boolean,
+    places: VideoPlaces,
     onMuted: (Boolean) -> Unit,
     onTap: () -> Unit,
     onPlace: (Long) -> Unit,
@@ -112,7 +114,8 @@ fun VideoPage(
                     isFast = false
                 }
             }
-            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast, repeats, isCovered)
+            .zoomable(zoom, onClick = { onTap() }, onLongClick = { isFast = true }), label, onOpenWith, onPlace, isFast, repeats, isCovered,
+            start = remember(video.id) { places.of(video) }, onLeave = { place, length -> places.leave(video, place, length) })
         return
     }
     Box(Modifier.fillMaxSize().zoomable(zoom, onClick = { onTap() }).semantics { contentDescription = label }, Alignment.Center) {
@@ -145,6 +148,9 @@ fun VideoPlayer(
     isFast: Boolean = false,
     repeats: Boolean = false,
     isCovered: Boolean = false,
+    start: Long = 0,
+    // Where it was stopped, and how long it is
+    onLeave: (Long, Long) -> Unit = { _, _ -> },
     onEnd: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -161,9 +167,10 @@ fun VideoPlayer(
     var hasPicture by remember(uri) { mutableStateOf(false) }
     var hasSound by remember(uri) { mutableStateOf(false) }
     var length by remember(uri) { mutableLongStateOf(photo?.duration ?: 0) }
-    var place by rememberSaveable(uri) { mutableLongStateOf(0) }
+    var place by rememberSaveable(uri) { mutableLongStateOf(start) }
     var speed by rememberSaveable(uri) { mutableFloatStateOf(1f) }
     val ended by rememberUpdatedState(onEnd)
+    val leave by rememberUpdatedState(onLeave)
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -217,7 +224,10 @@ fun VideoPlayer(
         }
     }
     LifecycleStartEffect(player) {
-        onStopOrDispose { player.pause() }
+        onStopOrDispose {
+            player.pause()
+            if (!hasFailed) leave(player.currentPosition, if (player.duration > 0) player.duration else length)
+        }
     }
 
     Box(if (isPlaying && !hasFailed) Modifier.fillMaxSize().keepScreenOn() else Modifier.fillMaxSize()) {

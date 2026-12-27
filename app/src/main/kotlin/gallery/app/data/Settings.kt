@@ -22,6 +22,9 @@ class Settings(context: Context) {
     var light by Saved(store, "light", false)
     var columns by Saved(store, "columns", 4)
     var lock by Saved(store, "lock", false)
+
+    // Only the hidden folders, also while the app lock is off
+    var lockHidden by Saved(store, "lockHidden", false)
     var muted by Saved(store, "muted", false)
     var sort by Saved(store, "sort", Sort.NEWEST.name)
     var repeatVideos by Saved(store, "repeatVideos", false)
@@ -31,6 +34,12 @@ class Settings(context: Context) {
 
     var folderColumns by Saved(store, "folderColumns", 3)
     var folderList by Saved(store, "folderList", false)
+
+    // Folders inside folders: only the top ones are shown first
+    var folderTree by Saved(store, "folderTree", false)
+
+    // Months that were tidied up, see tidiedUntil
+    var tidied by Saved<Set<String>>(store, "tidied", emptySet())
 
     // What a folder shows besides its picture
     var folderNames by Saved(store, "folderNames", true)

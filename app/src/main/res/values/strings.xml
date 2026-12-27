@@ -153,6 +153,10 @@
     <string name="github">Source code on GitHub</string>
     <string name="folder_tiles">Folders as tiles</string>
     <string name="folder_tiles_note">Off: folders as a list</string>
+    <string name="folder_tree">Folders inside folders</string>
+    <string name="folder_tree_note">First only the top folders. Open one to see the folders in it.</string>
+    <!-- The photos that are in a folder itself, not in the folders inside it -->
+    <string name="directly_in">Directly in %s</string>
     <string name="no_media_note">Folders with a .nomedia file, which gallery apps skip. Needs access to all files.</string>
     <string name="no_media_folders">Folders hidden by apps</string>
     <string name="only_favorites">Only favorites</string>
@@ -188,6 +192,9 @@
 
     <string name="app_lock">App lock</string>
     <string name="app_lock_note">Asks for your fingerprint, face or PIN after a minute in the background</string>
+    <string name="lock_hidden">Lock hidden folders</string>
+    <string name="lock_hidden_note">Asks for your fingerprint, face or PIN each time you open them, also when the app lock is off</string>
+    <string name="close_hidden">Close hidden folders</string>
     <string name="lock_on">The app locks after a minute in the background</string>
     <string name="lock_off">App lock is off</string>
     <string name="lock_impossible">Set a screen lock on this phone first</string>
@@ -256,6 +263,21 @@
     <string name="remove_tag">Remove the tag %s</string>
     <string name="duplicates">Duplicates</string>
     <string name="comparing">Comparing, %d %%</string>
+    <string name="similar">Similar photos</string>
+    <string name="no_similar">No similar photos</string>
+    <string name="similar_note">Tap the picture to look at one and swipe to compare, or the name to choose it. One of each group stays.</string>
+    <string name="tidy_up">Tidy up</string>
+    <string name="tidy_note">Choose a month and go through it one by one. Nothing is deleted before the end.</string>
+    <!-- Which photo, of how many -->
+    <string name="one_of">%1$,d of %2$,d</string>
+    <string name="tidy_done">You have seen them all</string>
+    <string name="tidy_break">Not finished yet</string>
+    <string name="tidy_nothing">Nothing chosen for the bin.</string>
+    <plurals name="tidy_sum">
+        <item quantity="one">%1$,d item chosen for the bin, %2$s. That room is free once the bin is empty.</item>
+        <item quantity="other">%1$,d items chosen for the bin, %2$s. That room is free once the bin is empty.</item>
+    </plurals>
+    <string name="go_on">Go on</string>
     <string name="large_files">Large files</string>
     <string name="large_note">The largest first. Tap the picture to look at one, or the name to choose it.</string>
     <string name="large_sum">%1$,d chosen, %2$s</string>
@@ -280,6 +302,28 @@
     <string name="preparing">Making a copy without details…</string>
     <string name="cant_clean">The details of these can\'t be removed, so nothing is shared</string>
     <string name="some_not_clean">Some are left out, as their details can\'t be removed</string>
+    <string name="change_date">Change date</string>
+    <string name="from_name">From the file name</string>
+    <string name="from_name_note">For %1$,d of %2$,d</string>
+    <string name="choose_date">Choose a date</string>
+    <string name="same_date">The same date for all</string>
+    <string name="same_date_note">They keep their order</string>
+    <string name="move_dates">Move all dates</string>
+    <string name="move_dates_note">When the clock of the camera was wrong</string>
+    <string name="move_dates_text">This is the oldest one. The others keep their distance to it.</string>
+    <string name="date_text">The date is written into the file. Type year, month and day, then hour and minute.</string>
+    <string name="date">Date</string>
+    <string name="time">Time</string>
+    <string name="change">Change</string>
+    <string name="not_all_dated">Not all were changed. This works for JPEG, PNG, WebP, MP4, MOV and 3GP.</string>
+    <plurals name="dating">
+        <item quantity="one">Changing the date</item>
+        <item quantity="other">Changing the date of %1$,d of %2$,d</item>
+    </plurals>
+    <plurals name="dated">
+        <item quantity="one">Date changed</item>
+        <item quantity="other">Date of %,d changed</item>
+    </plurals>
     <string name="remove_details">Remove details</string>
     <string name="clean_text">This changes the files themselves. It can\'t be undone.</string>
     <string name="only_location">Only the location</string>

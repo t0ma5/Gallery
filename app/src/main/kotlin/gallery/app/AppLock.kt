@@ -45,6 +45,26 @@ class AppLock(private val app: Application, private val settings: Settings) : Ap
     val isPossible get() = app.getSystemService(KeyguardManager::class.java).isDeviceSecure
     val isOn get() = settings.lock
 
+    // The hidden folders ask each time they are opened
+    val asksForHidden get() = (isOn || settings.lockHidden) && isPossible
+
+    // Not kept when Android ends the app: whoever starts it again has to unlock them again
+    var isHiddenOpen by mutableStateOf(false)
+        private set
+
+    // There is something on the screen that is behind a lock
+    val isPrivate get() = isOn || settings.lockHidden && isHiddenOpen
+
+    fun openHidden() {
+        isHiddenOpen = true
+    }
+
+    // Instead of unlocking: the rest of the app needs no key then
+    fun closeHidden() {
+        isHiddenOpen = false
+        if (!isOn) isLocked = false
+    }
+
     var isLocked by mutableStateOf(settings.lock && isPossible)
         private set
 
@@ -58,7 +78,7 @@ class AppLock(private val app: Application, private val settings: Settings) : Ap
 
     // time: since the phone was started
     fun comeBack(time: Long = SystemClock.elapsedRealtime()) {
-        if (isOn && isPossible && leftAt > 0 && time - leftAt > LOCK_AFTER) {
+        if (isPrivate && isPossible && leftAt > 0 && time - leftAt > LOCK_AFTER) {
             isLocked = true
         }
     }
@@ -97,12 +117,12 @@ fun askForUnlock(activity: Activity, onUnlock: () -> Unit) {
 fun LockGate(lock: AppLock, content: @Composable () -> Unit) {
     val activity = LocalActivity.current
     val state = rememberSaveableStateHolder()
-    LaunchedEffect(lock.isOn) {
+    LaunchedEffect(lock.isPrivate) {
         // The picture in the list of recent apps
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            activity?.setRecentsScreenshotEnabled(!lock.isOn)
+            activity?.setRecentsScreenshotEnabled(!lock.isPrivate)
         } else {
-            activity?.window?.setFlags(if (lock.isOn) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
+            activity?.window?.setFlags(if (lock.isPrivate) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
     if (lock.isLocked) {
@@ -121,6 +141,7 @@ private fun LockScreen(lock: AppLock) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
             Caps(stringResource(R.string.locked), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LineButton(stringResource(R.string.unlock), ask, strong = true)
+            if (!lock.isOn) LineButton(stringResource(R.string.close_hidden), lock::closeHidden)
         }
     }
 }

@@ -72,6 +72,7 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
 
             Group(R.string.folders)
             Setting(R.string.folder_tiles, R.string.folder_tiles_note, !settings.folderList) { settings.folderList = !it }
+            Setting(R.string.folder_tree, R.string.folder_tree_note, settings.folderTree) { settings.folderTree = it }
             Setting(R.string.no_media_folders, R.string.no_media_note, settings.noMedia && library.seesAll) {
                 settings.noMedia = it
                 // Taken back by the library when it is still not allowed then
@@ -102,6 +103,15 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                 }
             }
 
+            Setting(R.string.lock_hidden, R.string.lock_hidden_note, settings.lockHidden) {
+                val turn = { settings.lockHidden = it }
+                when {
+                    !it && lock.isPossible && activity != null -> askForUnlock(activity, turn)
+                    it && !lock.isPossible -> actions.messages.show(lockImpossible)
+                    else -> turn()
+                }
+            }
+
             Setting(R.string.clean_share, R.string.clean_share_note, settings.cleanShare) { settings.cleanShare = it }
 
             Group(R.string.access)
@@ -115,7 +125,7 @@ fun SettingsPage(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
 
             Group(R.string.backup)
             // The names of hidden folders are in the file, and loading one changes much
-            val unlocked = { then: () -> Unit -> if (lock.isOn && lock.isPossible && activity != null) askForUnlock(activity, then) else then() }
+            val unlocked = { then: () -> Unit -> if (lock.asksForHidden && activity != null) askForUnlock(activity, then) else then() }
             Press(stringResource(R.string.save_backup), stringResource(R.string.save_backup_note)) {
                 unlocked { actions.choose { save.launch("Gallery ${LocalDate.now()}.json") } }
             }

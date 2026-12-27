@@ -1,5 +1,7 @@
 package gallery.app.data
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.CancellationSignal
 import android.util.Size
@@ -12,6 +14,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.key.Keyer
 import coil3.request.Options
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -24,6 +27,13 @@ data class Thumb(val uri: Uri, val modified: Long, val side: Int) {
 
 fun Photo.thumb(side: Int) = Thumb(uri, modified, side)
 
+@Throws(IOException::class)
+fun readThumb(context: Context, uri: Uri, side: Int, signal: CancellationSignal? = null): Bitmap {
+    val resolver = context.contentResolver
+    // Android knows JPEG XL by name but can't draw it
+    return if (resolver.getType(uri) == "image/jxl") readJxlBitmap(context, uri, side) else resolver.loadThumbnail(uri, Size(side, side), signal)
+}
+
 class ThumbKeyer : Keyer<Thumb> {
     override fun key(data: Thumb, options: Options) = data.key
 }
@@ -34,17 +44,7 @@ class ThumbFetcher(private val thumb: Thumb, private val options: Options) : Fet
             // Scrolling fast past a photo stops its work
             val signal = CancellationSignal()
             continuation.invokeOnCancellation { signal.cancel() }
-            continuation.resumeWith(
-                runCatching {
-                    val resolver = options.context.contentResolver
-                    // Android knows JPEG XL by name but can't draw it
-                    if (resolver.getType(thumb.uri) == "image/jxl") {
-                        readJxlBitmap(options.context, thumb.uri, thumb.side)
-                    } else {
-                        resolver.loadThumbnail(thumb.uri, Size(thumb.side, thumb.side), signal)
-                    }
-                },
-            )
+            continuation.resumeWith(runCatching { readThumb(options.context, thumb.uri, thumb.side, signal) })
         }
         ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
     }

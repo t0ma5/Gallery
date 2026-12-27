@@ -7,7 +7,8 @@ No internet permission, no Google Play services, no ads, no tracking.
 A step is done when its tests are green on GitHub.
 
 **25 December 2026:** all seven steps are written and their tests are green. Later that day: folder tools, `.nomedia` folders,
-straightening, first release. 26 December: blocks, sharing always without details, backup file, large files, repeating videos. Nothing has been tried on a real phone yet.
+straightening, first release. 26 December: blocks, sharing always without details, backup file, large files, repeating videos.
+28 December: changing dates, similar photos, tidying up, long videos that go on, folders inside folders, a lock for hidden folders. Nothing has been tried on a real phone yet.
 
 ## Steps
 
@@ -43,7 +44,7 @@ straightening, first release. 26 December: blocks, sharing always without detail
 | Copy text from a photo (OCR) | left out | It was two thirds of the APK |
 | 360° panoramas | 7 | |
 | Widget, launcher shortcuts | 7 | |
-| Folder tree | later | |
+| Folder tree | 7 | A setting, off at first |
 
 ## Choices
 
@@ -56,7 +57,7 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **Folders are tiles** without space between them, 2 to 5 in a row by pinching, or a list. Name, number of files and size are
   inside the picture, and each can be turned off. A photo can be chosen as the cover, otherwise it is the newest one. Pinned ones come first, also when choosing where to move to.
 - **Settings** have a page of their own (owner, 25 December 2026). The menu keeps what is done often: sorting, the bin, hidden
-  folders, duplicates. What is done with a photo or a folder stays in their menus.
+  folders, duplicates, similar photos, large files, tidying up. What is done with a photo or a folder stays in their menus.
 - **No look for updates by the app itself**: that needs the internet permission. "Check for updates", under About in the settings, opens the newest release in the browser.
 - **Blocks** are nearly as wide as the finger's line and never smaller than a 32nd of the photo, as small ones could be turned
   back into the text under them. They cover the photo, not lines and text put on it. They are part of the saved photo; a copy leaves the original as it was.
@@ -83,6 +84,16 @@ straightening, first release. 26 December: blocks, sharing always without detail
   Deleted for good in this app, they are gone too. When Android empties its bin by itself, they stay.
   A photo in the bin and a new one with the same place and name share their tags.
 - **The bin** doesn't show what was in hidden folders. That has a bin of its own, in the menu of the hidden folders.
+- **Lock hidden folders** is a switch of its own and works without the app lock. They ask each time they are opened. After a minute in
+  the background the app is locked while they are open; closing them there needs no key, as the rest isn't locked. Neither lock is in the backup.
+- **The date** is written into the file, as Android reads it from there: EXIF with the distance to Greenwich, or the time in the header of a
+  video. A name with only a day gives noon, and changes nothing when the day is right already. Pixel phones name files by the time of Greenwich.
+- **Similar photos** are compared by their small pictures from Android, averaged to 9 x 9 fields. Shots within 30 seconds may differ more.
+  Plain pictures such as white pages are left out, and so are videos. Nothing is chosen for the user, and one of each group stays.
+- **Tidy up** puts photos in the bin all at once at the end, so Android asks one time only. A month that is done shows only new photos later.
+- **Long videos** (over 5 minutes) go on where they were stopped, but not in the first 10 and the last 15 seconds. The last 200 are remembered.
+- **Folders inside folders** is a setting, off at first (owner, 28 December 2026). A folder that only holds one other folder is skipped. The photos of a
+  folder that also has folders in it are in "Directly in ...". Pinned ones come first among those beside them. Hidden folders stay a plain list.
 - **App lock** covers this app and its widget. Other apps still see the photos.
 - **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
 - **Whole folders** are renamed and moved at once with access to all files, with everything in them. Without it only the photos
@@ -96,13 +107,14 @@ straightening, first release. 26 December: blocks, sharing always without detail
 The tests run without a phone, with drawn photos and a stand-in for Android's media index. They say nothing about:
 
 - The large photo in the viewer, its zoom, and HEIC, AVIF, JPEG XL, Ultra HDR and animated pictures
-- Playing, cutting and cleaning videos, motion photos, 360° photos
+- Playing, cutting and cleaning videos, whether Android takes a changed date from the file at once, motion photos, 360° photos
 - Android's own questions before a change, access to all files, SD cards, app lock, smaller JPEGs, print, widget
 - Speed and battery
 
 ## Left out or not finished
 
-- The folder tree.
+- Dates can't be changed in GIF, HEIC, AVIF and JPEG XL files, nor in videos other than MP4, MOV and 3GP, and not to a day before 1970:
+  Android's index has none.
 - Details can't be taken out of GIF, HEIC, AVIF and JPEG XL files themselves, nor out of videos other than MP4, MOV and 3GP.
 - Putting back a photo that was cut off: not when the app may not see locations and only turns a photo or removes its location, and
   not when Android gives the photo a new number, as it may after an SD card was taken out.

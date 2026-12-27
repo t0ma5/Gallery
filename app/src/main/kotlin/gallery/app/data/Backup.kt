@@ -1,5 +1,5 @@
 // What this app remembers besides the photos, as one file: tags, hidden and pinned folders, covers, settings.
-// For a new phone, or before the app is installed anew. The app lock is not in it, a file must not turn it on or off.
+// For a new phone, or before the app is installed anew. The locks are not in it, a file must not turn them on or off.
 package gallery.app.data
 
 import java.io.IOException
@@ -29,7 +29,7 @@ class Backup(
 
 private fun switchesOf(settings: Settings) = listOf(
     "light" to settings::light, "folderList" to settings::folderList, "folderNames" to settings::folderNames, "folderCounts" to settings::folderCounts,
-    "folderSizes" to settings::folderSizes, "noMedia" to settings::noMedia, "cleanShare" to settings::cleanShare, "repeatVideos" to settings::repeatVideos,
+    "folderSizes" to settings::folderSizes, "noMedia" to settings::noMedia, "cleanShare" to settings::cleanShare, "folderTree" to settings::folderTree, "repeatVideos" to settings::repeatVideos,
 )
 
 fun writeBackup(settings: Settings, tags: Tags, photos: List<Photo>): String {

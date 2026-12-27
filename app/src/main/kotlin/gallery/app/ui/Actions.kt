@@ -67,6 +67,7 @@ import gallery.app.data.Place
 import gallery.app.data.canCleanVideo
 import gallery.app.data.canLoseEverything
 import gallery.app.data.canLoseLocation
+import gallery.app.data.canSetDate
 import gallery.app.data.canTurn
 import gallery.app.data.cleanCopy
 import gallery.app.data.coversWithFolderMoved
@@ -132,6 +133,7 @@ sealed interface Ask {
     class Smaller(val photos: List<Photo>) : Ask
     class Collage(val photos: List<Photo>) : Ask
     class Tag(val photos: List<Photo>) : Ask
+    class Date(val photos: List<Photo>) : Ask
     class RenameFolder(val folder: Folder) : Ask
     class MoveFolder(val folder: Folder) : Ask
 }
@@ -145,13 +147,16 @@ sealed interface Open {
     data object Settings : Open
 }
 
+// Pages with photos of their own, under what is open
+enum class Tool { SIMILAR, LARGE, TIDY }
+
 class PhotoActions(private val app: GalleryApp, private val context: Context, val messages: Messages) {
     var ask by mutableStateOf<Ask?>(null)
 
     var open by mutableStateOf<Open?>(null)
 
-    // The list of the largest files, under what is open
-    var showsLarge by mutableStateOf(false)
+    var tool by mutableStateOf<Tool?>(null)
+    val videoPlaces get() = app.videoPlaces
     val sharesClean get() = app.settings.cleanShare
     private val changes get() = app.changes
     val running get() = changes.running
@@ -164,9 +169,11 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         app.scope.launch { block() }
     }
 
-    fun toBin(photos: List<Photo>) = work {
+    // then: gets whether all of them are in the bin
+    fun toBin(photos: List<Photo>, then: (Boolean) -> Unit = {}) = work {
         val done = changes.toBin(photos)
         tell(done, R.plurals.moved_to_bin, R.string.not_deleted) { restore(done.photos) }
+        then(done.photos.size == photos.size)
     }
 
     fun restore(photos: List<Photo>) = work {
@@ -374,6 +381,20 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         )
     }
 
+    // dates: by the number of the photo. Those without a date in it are left as they are.
+    fun setDates(photos: List<Photo>, dates: Map<Long, Long>) = work {
+        val can = photos.filter { it.id in dates && it.canSetDate() }
+        val job = FileJob(R.plurals.dating)
+        val done = if (can.isEmpty()) 0 else changes.edit(can, job) { changes.setDate(it, dates.getValue(it.id)) } ?: return@work
+        messages.show(
+            when {
+                job.wasStopped -> context.getString(R.string.stopped, done, job.total)
+                done == dates.size && photos.all { it.canSetDate() } -> count(R.plurals.dated, done)
+                else -> text(R.string.not_all_dated)
+            },
+        )
+    }
+
     fun print(photo: Photo) = work {
         val image = withContext(Dispatchers.IO) {
             try {
@@ -516,7 +537,7 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
     }
     // Kept while the app is locked, and when Android ends it, as it does after access was taken back in its settings
     var page by rememberSaveable { mutableStateOf<String?>(null) }
-    var hadLarge by rememberSaveable { mutableStateOf(false) }
+    var hadTool by rememberSaveable { mutableStateOf<Tool?>(null) }
     val actions = remember(context, messages) {
         PhotoActions(app, context, messages).apply {
             open = when (page) {
@@ -524,10 +545,10 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
                 "duplicates" -> Open.Duplicates
                 else -> null
             }
-            showsLarge = hadLarge
+            tool = hadTool
         }
     }
-    val hasLarge = actions.showsLarge
+    val hasTool = actions.tool
     val now = when (actions.open) {
         Open.Settings -> "settings"
         Open.Duplicates -> "duplicates"
@@ -535,7 +556,7 @@ fun rememberPhotoActions(app: GalleryApp, messages: Messages): PhotoActions {
     }
     SideEffect {
         page = now
-        hadLarge = hasLarge
+        hadTool = hasTool
     }
     return actions
 }
@@ -580,6 +601,10 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
             actions.makeSmaller(ask.photos, if (it == 0) -1 else 85)
         }
         is Ask.Collage -> CollageBox(app, ask.photos, actions.messages, close)
+        is Ask.Date -> DateBox(ask.photos, close) {
+            actions.setDates(ask.photos, it)
+            close()
+        }
         is Ask.Tag -> TagsBox(app.tags, ask.photos, close)
     }
 }

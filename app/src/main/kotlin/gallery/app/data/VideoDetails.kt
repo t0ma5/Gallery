@@ -74,7 +74,18 @@ fun cleanVideo(file: File, everything: Boolean) = RandomAccessFile(file, "rw").u
 // isBlind: Android blanks places in what this reads, because the app may not see them.
 // Throws before anything is written when the video is not understood. Done again it finishes what was interrupted.
 fun cleanVideo(input: FileChannel, output: FileChannel, everything: Boolean, start: Long = 0, end: Long = input.size(), isBlind: Boolean = false) {
-    val patches = VideoDetails(input, everything, start, end, isBlind).find()
+    write(output, VideoDetails(input, everything, start, end, isBlind).find())
+}
+
+// Seconds since 1904, as these files count them
+private const val FROM_1904_TO_1970 = 2_082_844_800L
+
+// When it was made, in the file itself: a few bytes for the video and for each of its tracks. The one Android reads goes last,
+// so when it was interrupted the old date is still there. Throws before anything is written when the video is not understood.
+fun setVideoDate(input: FileChannel, output: FileChannel, millis: Long) =
+    write(output, VideoDetails(input, everything = false, 0, input.size(), isBlind = false).dates(millis / 1000 + FROM_1904_TO_1970))
+
+private fun write(output: FileChannel, patches: List<Patch>) {
     val zeros = ByteArray(64 * 1024)
     for (patch in patches) {
         var at = patch.at
@@ -121,6 +132,24 @@ private class VideoDetails(
             }
         }
         return patches
+    }
+
+    fun dates(seconds: Long): List<Patch> {
+        val top = boxes(start, end, isTop = true)
+        val movie = top.find { it.type == Movie }
+        if (top.firstOrNull()?.type !in Beginnings || movie == null) throw IOException("Not a video this understands")
+        val inside = boxes(movie.body, movie.end)
+        val times = inside.filter { it.type == Track }.flatMap { track ->
+            val parts = boxes(track.body, track.end)
+            listOf(parts.one("tkhd"), parts.one("mdia").let { boxes(it.body, it.end) }.one("mdhd"))
+        } + inside.one("mvhd")
+        return times.map { box ->
+            val isLong = read(box.body, 1, box.end).get(0).toInt() == 1
+            val bytes = if (isLong) ByteBuffer.allocate(8).putLong(seconds) else ByteBuffer.allocate(4).putInt(seconds.toInt())
+            val at = box.body + 4
+            if (at + bytes.capacity() > box.end) throw IOException("No room for the time")
+            Patch(at, at + bytes.capacity(), bytes.array())
+        }
     }
 
     private fun movie(movie: Box) {

@@ -84,7 +84,7 @@ fun LargeFilesScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit
             LazyColumn(Modifier.page().navigationBarsPadding(), list, PaddingValues(bottom = 32.dp)) {
                 items(photos, { it.id }) { photo ->
                     val isChosen = photo.id in chosen
-                    LargeRow(photo, isChosen, { openId = photo.id }) { chosen = if (isChosen) chosen - photo.id else chosen + photo.id }
+                    FileRow(photo, "${sizeName(photo.size)} · ${photo.path.trimEnd('/')}", isChosen, true, { openId = photo.id }) { chosen = if (isChosen) chosen - photo.id else chosen + photo.id }
                 }
             }
         }
@@ -98,11 +98,12 @@ fun LargeFilesScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit
     }
 }
 
+// The picture opens it, the rest chooses it for the bin
 @Composable
-private fun LargeRow(photo: Photo, isChosen: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+fun FileRow(photo: Photo, note: String, isChosen: Boolean, canChoose: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().toggleable(isChosen, role = Role.Checkbox) { onToggle() }.padding(horizontal = SidePadding, vertical = 8.dp),
+        Modifier.fillMaxWidth().toggleable(isChosen, enabled = canChoose, role = Role.Checkbox) { onToggle() }.padding(horizontal = SidePadding, vertical = 8.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
@@ -115,7 +116,7 @@ private fun LargeRow(photo: Photo, isChosen: Boolean, onOpen: () -> Unit, onTogg
         )
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(photo.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.bodyLarge)
-            Text("${sizeName(photo.size)} · ${photo.path.trimEnd('/')}", color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            Text(note, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
         if (isChosen) {
             Caps(stringResource(R.string.to_bin), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)

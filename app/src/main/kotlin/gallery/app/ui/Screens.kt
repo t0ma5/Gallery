@@ -73,14 +73,17 @@ import gallery.app.data.Photo
 import gallery.app.data.Sort
 import gallery.app.data.canChangeFolder
 import gallery.app.data.canLoseLocation
+import gallery.app.data.canSetDate
 import gallery.app.data.cellsOf
 import gallery.app.data.coversOf
 import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
 import gallery.app.data.isHidden
 import gallery.app.data.matches
+import gallery.app.data.openBranches
 import gallery.app.data.searchText
 import gallery.app.data.sorted
+import gallery.app.data.treeOf
 import gallery.app.data.withCover
 
 // What another app asked for
@@ -113,7 +116,7 @@ fun GalleryScreens(
     val actions = rememberPhotoActions(app, messages)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().quietIf(actions.open != null || actions.showsLarge)) {
+            Box(Modifier.fillMaxSize().quietIf(actions.open != null || actions.tool != null)) {
                 when {
                     single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
                     single != null -> Outside(app, single, actions, onClose)
@@ -125,9 +128,14 @@ fun GalleryScreens(
             }
             val close = { actions.open = null }
             // Under the others, so it is still there when the editor closes
-            if (actions.showsLarge) {
+            actions.tool?.let { tool ->
                 Box(Modifier.fillMaxSize().pointerInput(Unit) { }.quietIf(actions.open != null)) {
-                    LargeFilesScreen(app, actions) { actions.showsLarge = false }
+                    val leave = { actions.tool = null }
+                    when (tool) {
+                        Tool.SIMILAR -> SimilarScreen(app, actions, leave)
+                        Tool.LARGE -> LargeFilesScreen(app, actions, leave)
+                        Tool.TIDY -> TidyScreen(app, actions, leave)
+                    }
                 }
             }
             actions.open?.let { open ->
@@ -187,11 +195,30 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     var askSort by remember { mutableStateOf(false) }
     // In the open folder
     var onlyFavorites by rememberSaveable { mutableStateOf(false) }
+    // Folders inside folders: the open ones, from the top on
+    var trail by rememberSaveable { mutableStateOf(emptyList<String>()) }
+
+    // After Android ended the app the hidden folders would be open again, without being asked
+    val isShut = pick == null && (where == Where.HIDDEN || where == Where.HIDDEN_BIN) && !app.lock.isHiddenOpen && app.lock.asksForHidden
+    LaunchedEffect(isShut) {
+        if (isShut) {
+            actions.open = null
+            actions.ask = null
+            folderId = null
+            onlyFavorites = false
+            openId = null
+            words = null
+            selected = emptySet()
+            where = Where.ALL
+        }
+    }
+    LaunchedEffect(where) { if (pick == null && where != Where.HIDDEN && where != Where.HIDDEN_BIN) app.lock.closeHidden() }
 
     LaunchedEffect(begin) {
         if (begin != null) {
             actions.open = null
-            actions.showsLarge = false
+            actions.tool = null
+            trail = emptyList()
             folderId = null
             onlyFavorites = false
             selected = emptySet()
@@ -206,6 +233,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
         }
     }
 
+    if (isShut) return
     val everything = library.photos ?: return
     val hasUnfinished = pick == null && app.changes.unfinished.isNotEmpty()
     LaunchedEffect(hasUnfinished) { if (hasUnfinished) actions.repair() }
@@ -227,6 +255,12 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val covers = settings.covers
     val folders = remember(all, pinned, covers) { foldersOf(all, pinned, coversOf(covers)) }
     val folder = folders.find { it.id == folderId }
+    val hasTree = settings.folderTree && where == Where.FOLDERS
+    val tree = remember(folders, pinned, hasTree) { if (hasTree) treeOf(folders, pinned) else emptyList() }
+    val open = remember(tree, trail) { openBranches(tree, trail) }
+    // One of them was renamed, moved or emptied, or the setting was turned off
+    LaunchedEffect(open.size, trail, hasTree) { if (open.size < trail.size && hasTree) trail = trail.take(open.size) }
+    val branch = open.lastOrNull()
     val search = words
     val sort = Sort.entries.find { it.name == settings.sort } ?: Sort.NEWEST
     val texts = remember(all, search != null) { if (search != null) all.associate { it.id to searchText(it, app.tags.of(it)) } else emptyMap() }
@@ -263,7 +297,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val isSelecting = chosen.isNotEmpty() || inBin || pick?.many == true
     val showFolders = folder == null && (where == Where.FOLDERS || inHidden) && search.isNullOrBlank()
     val holder = rememberSaveableStateHolder()
-    val folderGrid = rememberLazyGridState()
+    val folderGrid = key(branch?.key) { rememberLazyGridState() }
     val clear = { selected = emptySet() }
     val back = {
         when {
@@ -273,12 +307,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 folderId = null
                 onlyFavorites = false
             }
+            branch != null -> trail = trail.dropLast(1)
             else -> where = if (where == Where.HIDDEN_BIN) Where.HIDDEN else Where.ALL
         }
     }
     BackHandler(chosen.isNotEmpty() || search != null || folder != null || where != Where.ALL, back)
 
-    val place = folder?.id?.toString() ?: if (search != null) "search" else where.name
+    val place = folder?.id?.toString() ?: if (search != null) "search" else where.name + branch?.key.orEmpty()
     // Each list keeps its own place
     holder.SaveableStateProvider(place) {
         val grid = rememberLazyGridState()
@@ -287,13 +322,14 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 chosen.isNotEmpty() -> ChosenRow(photos, chosen, inBin, pick, actions, onPicked, clear) { selected = ids.toSet() }
                 search != null -> SearchRow(search, { words = it }) { words = null }
                 else -> TopRow {
-                    val hasBack = folder != null || inBin || inHidden
+                    val hasBack = folder != null || branch != null || inBin || inHidden
                     if (hasBack) {
                         IconAction(R.drawable.ic_back, stringResource(R.string.back), back, Modifier.padding(start = 6.dp))
                     }
                     Caps(
                         when {
                             folder != null -> folder.name
+                            branch != null -> branch.folder.name
                             where == Where.HIDDEN_BIN -> stringResource(R.string.hidden_bin)
                             inBin -> stringResource(R.string.bin)
                             inHidden -> stringResource(R.string.hidden_folders)
@@ -305,10 +341,14 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                     if (!inBin && !inHidden) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, onlyFavorites, { onlyFavorites = it }, folderGrid, bin.takeIf { inBin }, inHidden, pick != null, { askSort = true }, { where = if (inHidden) Where.HIDDEN_BIN else Where.BIN }, {
-                        val open = { where = Where.HIDDEN }
-                        if (app.lock.isOn && app.lock.isPossible && activity != null) askForUnlock(activity, open) else open()
+                    MainMenu(app, actions, folder, branch?.folder, onlyFavorites, { onlyFavorites = it }, folderGrid, bin.takeIf { inBin }, inHidden, pick != null, { askSort = true }, { where = if (inHidden) Where.HIDDEN_BIN else Where.BIN }, {
+                        val show = {
+                            app.lock.openHidden()
+                            where = Where.HIDDEN
+                        }
+                        if (app.lock.asksForHidden && activity != null) askForUnlock(activity, show) else show()
                     }) {
+                        if (folder == null) trail = trail.dropLast(1)
                         folderId = null
                         onlyFavorites = false
                     }
@@ -318,7 +358,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 OnlySome(library)
             }
             JobRows(actions.running)
-            if (folder == null && !inBin && !inHidden && search == null && chosen.isEmpty()) {
+            if (folder == null && branch == null && !inBin && !inHidden && search == null && chosen.isEmpty()) {
                 Tabs(
                     listOf(
                         Where.ALL to stringResource(R.string.all),
@@ -353,9 +393,13 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 )
                 showFolders -> {
                     val resources = LocalResources.current
-                    val choices = { it: Folder -> folderChoices(app, actions, resources, it, folderGrid, inHidden) {} }
-                    FolderGrid(folders, folderGrid, settings, choices.takeIf { pick == null }) {
-                        folderId = it.id
+                    val choices = { it: Folder -> folderChoices(app, actions, resources, folders.find { real -> real.id == it.id } ?: it, folderGrid, inHidden) {} }
+                    val directly = branch?.own?.let { it.copy(name = stringResource(R.string.directly_in, it.name)) }
+                    val below = branch?.children ?: tree
+                    val shown = if (hasTree) listOfNotNull(directly) + below.map { it.folder } else folders
+                    FolderGrid(shown, folderGrid, settings, choices.takeIf { pick == null }) { chosenFolder ->
+                        val inside = below.find { it.folder.id == chosenFolder.id }
+                        if (inside != null && inside.children.isNotEmpty()) trail = open.map { it.key } + inside.key else folderId = chosenFolder.id
                         onlyFavorites = false
                     }
                 }
@@ -446,6 +490,7 @@ private fun ChosenRow(
                     Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(chosen, copy = false) },
                     Choice(R.string.copy_to) { actions.ask = Ask.Move(chosen, copy = true) },
                     Choice(R.string.rename) { actions.ask = Ask.Rename(chosen[0]) }.takeIf { chosen.size == 1 },
+                    Choice(R.string.change_date) { actions.ask = Ask.Date(chosen) }.takeIf { chosen.any { it.canSetDate() } },
                     Choice(R.string.use_as_cover) {
                         actions.useAsCover(chosen[0])
                         onClear()
@@ -502,6 +547,8 @@ private fun MainMenu(
     app: GalleryApp,
     actions: PhotoActions,
     folder: Folder?,
+    // With folders in it, when no single one is open
+    branch: Folder?,
     onlyFavorites: Boolean,
     onOnlyFavorites: (Boolean) -> Unit,
     folderGrid: LazyGridState,
@@ -528,12 +575,15 @@ private fun MainMenu(
             inHidden && folder == null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.hidden_bin, action = onBin))
             folder != null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.only_favorites, onlyFavorites) { onOnlyFavorites(!onlyFavorites) }) +
                 folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
+            branch != null -> folderChoices(app, actions, resources, branch, folderGrid, inHidden, onFolderGone)
             else -> listOf(
                 Choice(R.string.sort_by, action = onSort),
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
-                Choice(R.string.duplicates) { actions.open = Open.Duplicates },
-                Choice(R.string.large_files) { actions.showsLarge = true },
+                Choice(R.string.duplicates, divider = true) { actions.open = Open.Duplicates },
+                Choice(R.string.similar) { actions.tool = Tool.SIMILAR },
+                Choice(R.string.large_files) { actions.tool = Tool.LARGE },
+                Choice(R.string.tidy_up) { actions.tool = Tool.TIDY },
                 Choice(R.string.settings, divider = true) { actions.open = Open.Settings },
             )
         }

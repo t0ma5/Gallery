@@ -12,6 +12,7 @@ import gallery.app.data.Settings
 import gallery.app.data.Tags
 import gallery.app.data.ThumbFetcher
 import gallery.app.data.ThumbKeyer
+import gallery.app.data.VideoPlaces
 import gallery.app.data.WholePictureFetcher
 import gallery.app.data.WholePictureKeyer
 import gallery.app.data.removeLeftovers
@@ -34,6 +35,8 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var lock: AppLock
         private set
+    lateinit var videoPlaces: VideoPlaces
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -42,6 +45,7 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         tags = Tags(this)
         changes = Changes(this, library, tags)
         lock = AppLock(this, settings)
+        videoPlaces = VideoPlaces(this)
         registerActivityLifecycleCallbacks(lock)
         scope.launch(Dispatchers.IO) { removeOldCopies(this@GalleryApp) }
         // At once, before anything can be saved

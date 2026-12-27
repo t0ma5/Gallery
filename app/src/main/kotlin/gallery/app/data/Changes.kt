@@ -445,6 +445,15 @@ class Changes(private val context: Context, private val library: Library, privat
         true
     } ?: false
 
+    // Into the file, see Dates.kt
+    fun setDate(photo: Photo, millis: Long): Boolean {
+        if (!photo.isVideo) return changeExif(photo.uri) { it.setDate(millis) }
+        return resolver.openFileDescriptor(photo.uri, "rw")?.use { file ->
+            setVideoDate(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel, millis)
+            true
+        } ?: false
+    }
+
     // Not while the photo is being written. A video can take minutes and is never written over as a whole, so nobody waits for that.
     fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? =
         if (photo.isVideo) copyNow(photo, place, name) else writing.withLock { copyNow(photo, place, name) }
