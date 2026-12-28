@@ -62,6 +62,7 @@ import gallery.app.data.FileJob
 import gallery.app.data.Folder
 import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
+import gallery.app.data.OldDate
 import gallery.app.data.Photo
 import gallery.app.data.Place
 import gallery.app.data.canCleanVideo
@@ -429,8 +430,19 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     fun undoDates(photos: List<Photo>, change: File? = null) = work {
         val old = withContext(Dispatchers.IO) { app.oldDates.find(photos.mapTo(HashSet()) { it.id }, change) }
         val can = photos.filter { it.id in old }
+        val used = Collections.synchronizedList(ArrayList<OldDate>())
         val job = FileJob(R.plurals.dating)
-        val done = if (can.isEmpty()) 0 else changes.edit(can, job) { photo -> old.getValue(photo.id).any { changes.restoreDate(photo, it) } } ?: return@work
+        val done = if (can.isEmpty()) 0 else changes.edit(can, job) { photo ->
+            old.getValue(photo.id).find { changes.restoreDate(photo, it) }?.also { used += it } != null
+        } ?: return@work
+        withContext(Dispatchers.IO) {
+            try {
+                app.oldDates.forget(used)
+            } catch (e: IOException) {
+                // They are only in the way when the same date is given twice
+                Log.w("Gallery", "Old dates are still there", e)
+            }
+        }
         messages.show(
             when {
                 job.wasStopped -> context.getString(R.string.stopped, done, job.total)
@@ -619,7 +631,7 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
             actions.rename(ask.photo, it)
             close()
         }
-        is Ask.RenameMany -> RenameManyBox(ask.photos, app.library.allPhotos, close) {
+        is Ask.RenameMany -> RenameManyBox(ask.photos, remember(ask) { app.library.allPhotos }, close) {
             actions.renameMany(ask.photos, it)
             close()
         }

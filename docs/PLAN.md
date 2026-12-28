@@ -92,9 +92,10 @@ straightening, first release. 26 December: blocks, sharing always without detail
   changes nothing when only the time zone differs. Not offered in folders with a `.nomedia` file, where Android reads no dates. Pixel phones name files by the time of Greenwich.
 - **Old dates** are noted before a photo is touched, in a file for each of the last 20 changes. One only comes back while the photo still has
   the date it was given then. A photo that had no date of its own gets the one it was shown at, as Android would show today otherwise.
+  When its date came without a time zone, the one Android had guessed is written with it, for the same reason.
 - **Many names at once** are a word and a number, the oldest photo first. When another photo in the folder has one of the names, the numbers go on after the highest.
 - **On this day** shows only earlier years. Photos of a 29 February are there on the 28th when the year has no 29th.
-- **Sharpening** works on the brightness only and reaches further in a large photo, so the saved one looks like the one in the editor. The dark
+- **Sharpening** and the filters keep no colors beyond sRGB, so very strong ones of newer phones get a little weaker. Sharpening works on the brightness only and reaches further in a large photo, so the saved one looks like the one in the editor. The dark
   edges belong to the cropped photo and lie under lines and text.
 - **Similar photos** are compared by their small pictures from Android, averaged to 9 x 9 fields. Shots within 30 seconds may differ more.
   Plain pictures such as white pages are left out, and so are videos. Nothing is chosen for the user, and one of each group stays.

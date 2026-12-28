@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val Day = TimeUnit.DAYS.toMillis(1)
 
@@ -120,12 +121,31 @@ fun ExifInterface.writtenDate() = "${getAttribute(ExifInterface.TAG_DATETIME_ORI
 // null: the photo has no date of its own
 fun ExifInterface.dateTags(): List<String?>? = if (getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == null) null else DateTags.map(::getAttribute)
 
-fun ExifInterface.setDateTags(tags: List<String?>) = DateTags.zip(tags).forEach { (name, value) -> setAttribute(name, value) }
+// before: what Android made of them. Without a time zone it guesses one by the time the file was changed, which is now.
+// So the one it had guessed is written too.
+fun ExifInterface.setDateTags(tags: List<String?>, before: Long, zone: ZoneId = ZoneId.systemDefault()) {
+    DateTags.zip(tags).forEach { (name, value) -> setAttribute(name, value) }
+    if (getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL) != null) return
+    val time = try {
+        LocalDateTime.parse(getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL).orEmpty().trim(), ExifDate)
+    } catch (_: DateTimeException) {
+        return
+    }
+    setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offsetName(guessedOffset(time, before) ?: zone.rules.getOffset(time)))
+}
+
+// null: Android had shown another date altogether
+private fun guessedOffset(time: LocalDateTime, shown: Long): ZoneOffset? {
+    val quarters = ((time.toInstant(ZoneOffset.UTC).toEpochMilli() - shown).toDouble() / QUARTER).roundToInt()
+    return if (abs(quarters) <= 14 * 4) ZoneOffset.ofTotalSeconds(quarters * 15 * 60) else null
+}
+
+private fun offsetName(offset: ZoneOffset) = offset.id.take(6).let { if (it == "Z") "+00:00" else it }
 
 fun ExifInterface.setDate(millis: Long, zone: ZoneId = ZoneId.systemDefault()) {
     val time = Instant.ofEpochMilli(millis).atZone(zone)
     // Without the distance to Greenwich, Android has to guess it
-    val offset = time.offset.id.take(6).let { if (it == "Z") "+00:00" else it }
+    val offset = offsetName(time.offset)
     setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, time.format(ExifDate))
     setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, time.format(ExifDate))
     setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)

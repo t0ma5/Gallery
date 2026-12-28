@@ -51,7 +51,7 @@ fun DateBox(photos: List<Photo>, oldDates: OldDates, onClose: () -> Unit, onUndo
     val named = remember(can) { datesInNames(can) }
     val isOne = can.size == 1
     // By the number of the photo. null: still being read
-    val before by produceState(if (oldDates.isEmpty) emptyMap<Long, Long>() else null, can) {
+    val before by produceState(remember { if (oldDates.isEmpty) emptyMap<Long, Long>() else null }, can) {
         if (value == null) value = withContext(Dispatchers.IO) { datesBefore(can, oldDates) }
     }
     val known = before ?: return

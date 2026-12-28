@@ -399,8 +399,10 @@ class Changes(private val context: Context, private val library: Library, privat
 
     // Inside of edit
     fun renameOne(photo: Photo, name: String): Boolean {
+        // Its tags are under the name it has now, which the list may not know yet
+        val old = resolver.query(photo.uri, arrayOf(MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         val isRenamed = resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0
-        if (isRenamed) takeTags(photo, photo.uri, photo.volume, photo.path, name)
+        if (isRenamed) takeTags(photo.copy(name = old ?: photo.name), photo.uri, photo.volume, photo.path, name)
         return isRenamed
     }
 
@@ -475,7 +477,7 @@ class Changes(private val context: Context, private val library: Library, privat
         }
         if (openOriginal(photo.uri).use { ExifInterface(it).writtenDate() } != old.written) return false
         // It may have had no date. Then Android took the time the file was changed, which is now: so it gets the day it was shown at.
-        return changeExif(photo.uri) { exif -> if (old.tags != null) exif.setDateTags(old.tags) else exif.setDate(old.before) }
+        return changeExif(photo.uri) { exif -> if (old.tags != null) exif.setDateTags(old.tags, old.before) else exif.setDate(old.before) }
     }
 
     private fun changeVideo(photo: Photo, change: (FileChannel, FileChannel) -> Boolean): Boolean = resolver.openFileDescriptor(photo.uri, "rw")?.use { file ->

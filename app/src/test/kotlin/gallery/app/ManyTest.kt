@@ -70,7 +70,6 @@ class ManyTest : ScreenTest() {
         }
         fun original(photo: Photo) = exif(photo).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
         val first = LocalDateTime.of(2024, 6, 15, 14, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        rule.runOnUiThread { rule.activity }
         longPress("Photo, IMG_5.jpg")
         rule.onNodeWithContentDescription("Photo, IMG_4.jpg").performClick()
         menu("Change date")
@@ -114,6 +113,62 @@ class ManyTest : ScreenTest() {
         waitFor(5_000) { shows("Back to the date before") }
         rule.onNodeWithText("Back to the date before").performClick()
         waitFor(10_000) { original(with) == "2019:03:04 05:06:07" }
+    }
+
+    @Test
+    fun `a date without a time zone keeps the day Android showed`() {
+        waitForPhotos()
+        val taken = LocalDateTime.of(2015, 7, 1, 10, 0)
+        val photo = photo("IMG_5.jpg").copy(taken = taken.toInstant(ZoneOffset.ofHours(9)).toEpochMilli())
+        exif(photo).apply {
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2015:07:01 10:00:00")
+            saveAttributes()
+        }
+        fun back(photo: Photo): ExifInterface {
+            val change = app.oldDates.begin()
+            assertTrue(app.changes.setDate(photo, 1_600_000_000_000, change))
+            assertTrue(app.changes.restoreDate(photo, app.oldDates.find(setOf(photo.id), change).getValue(photo.id).single()))
+            return exif(photo)
+        }
+        val first = back(photo)
+        assertEquals("2015:07:01 10:00:00 +09:00", "${first.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)} ${first.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)}")
+        // Android had shown the time of the file: then the zone of the phone
+        exif(photo).apply {
+            setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, null)
+            saveAttributes()
+        }
+        val zone = ZoneId.systemDefault().rules.getOffset(taken).id.let { if (it == "Z") "+00:00" else it }
+        assertEquals(zone, back(photo.copy(taken = 1_700_000_000_000)).getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+    }
+
+    @Test
+    fun `the first date is found again when one was given twice`() {
+        waitForPhotos()
+        val photo = photo("IMG_5.jpg")
+        val (changes, oldDates) = app.changes to app.oldDates
+        val (one, two) = 1_600_000_000_000 to 1_650_000_000_000
+        for (millis in listOf(one, two, one)) assertTrue(changes.setDate(photo, millis, oldDates.begin()))
+        for (millis in listOf(two, one, photo.taken)) {
+            val actions = oldDates.find(setOf(photo.id)).getValue(photo.id)
+            val used = actions.first { changes.restoreDate(photo, it) }
+            oldDates.forget(listOf(used))
+            assertEquals(written(millis), exif(photo).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        }
+        assertTrue(oldDates.find(setOf(photo.id)).isEmpty())
+    }
+
+    @Test
+    fun `tags are found under the name Android really gave`() {
+        waitForPhotos()
+        val photo = photo("IMG_3.jpg")
+        // A file this app doesn't know of has the name
+        media.add("Trip 001.jpg", "DCIM/Camera/", daysAgo(1))
+        rule.runOnUiThread { app.tags.add(listOf(photo), listOf("Lake")) }
+        assertTrue(app.changes.renameOne(photo, "Trip 001.jpg"))
+        assertEquals("Trip 001 (1).jpg", column("Trip 001 (1).jpg", MediaColumns.DISPLAY_NAME))
+        // Undone before the list was read again: the app still thinks of the name it asked for
+        assertTrue(app.changes.renameOne(photo.copy(name = "Trip 001.jpg"), "IMG_3.jpg"))
+        assertEquals(setOf("Lake"), app.tags.of(photo))
     }
 
     @Test
