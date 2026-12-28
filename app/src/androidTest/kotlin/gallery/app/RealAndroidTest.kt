@@ -59,7 +59,7 @@ class RealAndroidTest {
     private val app = tools.targetContext.applicationContext as GalleryApp
     private val storage = Environment.getExternalStorageDirectory()
 
-    // As the user of adb, so the files belong to another app, as those of a camera do
+    // As the user of adb
     private fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
 
@@ -107,12 +107,10 @@ class RealAndroidTest {
         return find(name, path)!!
     }
 
-    // changed: when the file was changed for the last time
+    // Only with access to all files. changed: when the file was changed for the last time
     private fun addPhoto(name: String, changed: LocalDateTime = LocalDateTime.of(2024, 6, 15, 14, 30), details: ExifInterface.() -> Unit = {}): Photo {
-        // The later tests see all files, so there it doesn't matter whose it is
-        val seesAll = Environment.isExternalStorageManager()
         val path = "$storage/$FOLDER$name"
-        val file = if (seesAll) File(path) else File(app.getExternalFilesDir(null), name)
+        val file = File(path)
         val image = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
         Canvas(image).drawColor(Color.rgb(200, 120, 40))
         file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 95, it) }
@@ -120,19 +118,12 @@ class RealAndroidTest {
             details()
             saveAttributes()
         }
-        val content = file.readBytes()
-        if (!seesAll) {
-            shell("cp $file $path")
-            file.delete()
-        }
+        val size = file.length()
         setTime(path, changed)
-        assertTrue("$path is not there", path in shell("ls $path"))
         scan(path)
-        val photo = waitForPhoto(name)
-        fun size() = app.contentResolver.openInputStream(photo.uri)!!.use { it.readBytes().size }
-        waitFor("$name to have ${content.size} bytes, it has ${size()}") { size() == content.size }
-        assertEquals("$name in the list", content.size.toLong(), photo.size)
-        return photo
+        // Android already lists it while it is still being written
+        waitFor("$name with $size bytes from $changed") { find(name)?.let { it.size == size && it.modified == millis(changed) / 1000 } == true }
+        return find(name)!!
     }
 
     // Not a file of just now: Android 11 may still read it as empty, and no Android looks at one again that changes twice in the same second
@@ -152,20 +143,24 @@ class RealAndroidTest {
     fun `1 Android asks before photos of others are changed`() {
         assertFalse("This one has to be the first", Environment.isExternalStorageManager())
         ActivityScenario.launch(MainActivity::class.java).use {
-            val photo = addPhoto("Asked.jpg")
+            // Made by the user of adb, so it is not from this app
+            val path = "$storage/${FOLDER}Asked.png"
+            shell("screencap -p $path")
+            scan(path)
+            val photo = waitForPhoto("Asked.png")
             waitFor("the page") { app.changes.launch != null }
             val device = UiDevice.getInstance(tools)
             fun rename(button: String): Int? = runBlocking {
-                val result = app.scope.async { app.changes.rename(photo, "Answered.jpg") }
+                val result = app.scope.async { app.changes.rename(photo, "Answered.png") }
                 val found = withContext(Dispatchers.IO) { device.wait(Until.findObject(By.res("android", button)), 20_000) }
                 assertNotNull("Android didn't ask", found)
                 found.click()
                 result.await()
             }
             assertNull(rename("button2"))
-            assertTrue(File(storage, "${FOLDER}Asked.jpg").exists())
+            assertTrue(File(storage, "${FOLDER}Asked.png").exists())
             assertEquals(1, rename("button1"))
-            assertEquals(photo.id, waitForPhoto("Answered.jpg").id)
+            assertEquals(photo.id, waitForPhoto("Answered.png").id)
         }
     }
 
