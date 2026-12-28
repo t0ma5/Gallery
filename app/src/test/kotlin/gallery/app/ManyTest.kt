@@ -90,10 +90,12 @@ class ManyTest : ScreenTest() {
 
         // Later, from the box. Twice changed, twice back.
         rule.onNodeWithContentDescription("Cancel").performClick()
+        // Not from the background, where the test tool refuses it
+        val (changes, oldDates) = app.changes to app.oldDates
         val batches = listOf(first, first + 86_400_000)
         for (millis in batches) {
             var isDone: Int? = null
-            inApp { isDone = app.changes.edit(listOf(with)) { app.changes.setDate(it, millis, app.oldDates.begin()) } }
+            inApp { isDone = changes.edit(listOf(with)) { changes.setDate(it, millis, oldDates.begin()) } }
             waitFor(10_000) { isDone == 1 }
         }
         assertEquals(written(batches[1]), original(with))
