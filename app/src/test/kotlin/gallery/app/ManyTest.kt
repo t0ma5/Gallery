@@ -21,11 +21,13 @@ import gallery.app.data.OldDates
 import gallery.app.data.Painter
 import gallery.app.data.Photo
 import gallery.app.data.Source
+import gallery.app.data.keepDay
 import gallery.app.data.numberedNames
 import gallery.app.data.onThisDay
 import gallery.app.data.render
 import gallery.app.data.sharpen
 import gallery.app.data.videoDate
+import gallery.app.data.writtenDate
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
@@ -139,6 +141,26 @@ class ManyTest : ScreenTest() {
         }
         val zone = ZoneId.systemDefault().rules.getOffset(taken).id.let { if (it == "Z") "+00:00" else it }
         assertEquals(zone, back(photo.copy(taken = 1_700_000_000_000)).getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+    }
+
+    @Test
+    fun `only what is missing of a date is added`() {
+        waitForPhotos()
+        val taken = LocalDateTime.of(2015, 7, 1, 10, 0).toInstant(ZoneOffset.ofHours(9)).toEpochMilli()
+        fun kept(date: String?, offset: String?): Pair<Boolean, String> {
+            val exif = exif(photo("IMG_5.jpg"))
+            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, date)
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
+            return exif.keepDay(taken) to exif.writtenDate()
+        }
+        assertEquals(false to "2019:03:04 05:06:07 +05:30", kept("2019:03:04 05:06:07", "+05:30"))
+        assertEquals(true to "2015:07:01 10:00:00 +09:00", kept("2015:07:01 10:00:00", null))
+        // Some cameras write one that means nothing
+        for (none in listOf(null, "0000:00:00 00:00:00", "    :  :     :  :  ")) {
+            val (isAdded, date) = kept(none, null)
+            assertTrue(isAdded)
+            assertTrue(date, date.startsWith(written(taken)))
+        }
     }
 
     @Test

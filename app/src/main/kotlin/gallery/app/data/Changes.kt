@@ -406,7 +406,12 @@ class Changes(private val context: Context, private val library: Library, privat
         return isRenamed
     }
 
-    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it.uri) { exif -> exif.turn(degrees) } }
+    suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { photo ->
+        changeExif(photo.uri) { exif ->
+            exif.turn(degrees)
+            exif.keepDay(photo.taken)
+        }
+    }
 
     fun refresh() = library.refresh()
 

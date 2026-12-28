@@ -126,12 +126,23 @@ fun ExifInterface.dateTags(): List<String?>? = if (getAttribute(ExifInterface.TA
 fun ExifInterface.setDateTags(tags: List<String?>, before: Long, zone: ZoneId = ZoneId.systemDefault()) {
     DateTags.zip(tags).forEach { (name, value) -> setAttribute(name, value) }
     if (getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL) != null) return
-    val time = try {
-        LocalDateTime.parse(getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL).orEmpty().trim(), ExifDate)
-    } catch (_: DateTimeException) {
-        return
-    }
+    val time = localDate() ?: return
     setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offsetName(guessedOffset(time, before) ?: zone.rules.getOffset(time)))
+}
+
+private fun ExifInterface.localDate(): LocalDateTime? = try {
+    LocalDateTime.parse(getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL).orEmpty().trim(), ExifDate)
+} catch (_: DateTimeException) {
+    null
+}
+
+// Before a photo is written: without a whole date in it Android goes by the time of the file, which is now, and it would jump to today.
+// taken: when it was shown until now. Returns whether something had to be added.
+fun ExifInterface.keepDay(taken: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+    val tags = if (localDate() == null) null else dateTags()
+    if (tags != null && getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL) != null) return false
+    if (tags == null) setDate(taken, zone) else setDateTags(tags, taken, zone)
+    return true
 }
 
 // null: Android had shown another date altogether

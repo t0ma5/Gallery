@@ -1,6 +1,7 @@
 package gallery.app.data
 
 import android.content.Context
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 
 // Makes JPEG files smaller with jpegoptim and mozjpeg (see src/main/cpp). Date, camera and place stay.
@@ -32,8 +33,9 @@ object JpegOptim {
             if (saved <= 0 || work.length() == 0L) {
                 return 0
             }
+            ExifInterface(work).apply { if (keepDay(photo.taken)) saveAttributes() }
             replaceContent(context, changes, photo.uri, work)
-            return saved
+            return before - work.length()
         } finally {
             folder.deleteRecursively()
         }

@@ -109,7 +109,10 @@ class RealAndroidTest {
 
     // changed: when the file was changed for the last time
     private fun addPhoto(name: String, changed: LocalDateTime = LocalDateTime.of(2024, 6, 15, 14, 30), details: ExifInterface.() -> Unit = {}): Photo {
-        val file = File(app.getExternalFilesDir(null), name)
+        // The later tests see all files, so there it doesn't matter whose it is
+        val seesAll = Environment.isExternalStorageManager()
+        val path = "$storage/$FOLDER$name"
+        val file = if (seesAll) File(path) else File(app.getExternalFilesDir(null), name)
         val image = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
         Canvas(image).drawColor(Color.rgb(200, 120, 40))
         file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 95, it) }
@@ -117,13 +120,19 @@ class RealAndroidTest {
             details()
             saveAttributes()
         }
-        val path = "$storage/$FOLDER$name"
-        shell("cp $file $path")
-        file.delete()
+        val content = file.readBytes()
+        if (!seesAll) {
+            shell("cp $file $path")
+            file.delete()
+        }
         setTime(path, changed)
         assertTrue("$path is not there", path in shell("ls $path"))
         scan(path)
-        return waitForPhoto(name)
+        val photo = waitForPhoto(name)
+        fun size() = app.contentResolver.openInputStream(photo.uri)!!.use { it.readBytes().size }
+        waitFor("$name to have ${content.size} bytes, it has ${size()}") { size() == content.size }
+        assertEquals("$name in the list", content.size.toLong(), photo.size)
+        return photo
     }
 
     // Not a file of just now: Android 11 may still read it as empty, and no Android looks at one again that changes twice in the same second
@@ -264,8 +273,12 @@ class RealAndroidTest {
     }
 
     @Test
-    fun `9 a turned photo without a date stays on its day`() {
+    fun `9 changed photos without a date stay on their day`() {
         seeAll()
+        val edited = addPhoto("Cut.jpg", LocalDateTime.of(2021, 3, 4, 5, 6, 7))
+        assertEquals(SaveResult.SAVED, inApp { saveEdit(app, app.changes, edited, Edit(crop = Crop(0f, 0f, 0.5f, 1f)), Painter(null), isCopy = false) })
+        waitFor("the new size") { find(edited.name)?.width == 320 }
+        assertEquals(edited.taken, find(edited.name)!!.taken)
         val photo = addPhoto("Turned.jpg", LocalDateTime.of(2021, 3, 4, 5, 6, 7))
         assertEquals(1, inApp { app.changes.turn(listOf(photo), 90) })
         waitFor("the turned photo") { find(photo.name)?.modified != photo.modified }

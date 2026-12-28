@@ -93,6 +93,9 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **Old dates** are noted before a photo is touched, in a file for each of the last 20 changes. One only comes back while the photo still has
   the date it was given then. A photo that had no date of its own gets the one it was shown at, as Android would show today otherwise.
   When its date came without a time zone, the one Android had guessed is written with it, for the same reason.
+- **Changed photos stay on their day.** A photo without a whole date in it, such as a screenshot, is shown by the time of its file. So turning,
+  editing and making it smaller write the day it was shown at into it, and a copy gets the time of the old file. Not when details are
+  removed: what was asked to be private gets nothing new, so such a photo goes to today.
 - **Many names at once** are a word and a number, the oldest photo first. When another photo in the folder has one of the names, the numbers go on after the highest.
 - **On this day** shows only earlier years. Photos of a 29 February are there on the 28th when the year has no 29th.
 - **Sharpening** and the filters keep no colors beyond sRGB, so very strong ones of newer phones get a little weaker. Sharpening works on the brightness only and reaches further in a large photo, so the saved one looks like the one in the editor. The dark
@@ -105,7 +108,7 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **Folders inside folders** is a setting, off at first (owner, 28 December 2026). A folder that only holds one other folder is skipped. The photos of a
   folder that also has folders in it are in "In ...". Pinned ones come first among those beside them. Hidden folders stay a plain list.
 - **App lock** covers this app and its widget. Other apps still see the photos.
-- **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small.
+- **Phones with arm64 only.** Old 32 bit phones and emulators on a PC are left out, which keeps the APK small. Only the emulator tests build one for a PC (`-Pemulator`).
 - **Whole folders** are renamed and moved at once with access to all files, with everything in them. Without it only the photos
   and videos move, one after the other; other files stay in the old folder, and a folder of that name that this app can't see is
   joined. The folders Android makes itself and those below `Android/` can't be changed. An empty folder isn't shown, so a new
@@ -114,11 +117,14 @@ straightening, first release. 26 December: blocks, sharing always without detail
 
 ## Only a real phone can show
 
-The tests run without a phone, with drawn photos and a stand-in for Android's media index. They say nothing about:
+Most tests run without a phone, with drawn photos and a stand-in for Android's media index. A few more run on Android 11 and 17 in an
+emulator on GitHub (`app/src/androidTest`): dates, names, moving, copying, the bin, editing, and Android's question before a change. They are
+slow, so only when the workflow is started by hand, and a release waits for them. When the emulator itself fails: "Re-run failed jobs".
+They say nothing about:
 
 - The large photo in the viewer, its zoom, and HEIC, AVIF, JPEG XL, Ultra HDR and animated pictures
-- Playing, cutting and cleaning videos, whether Android takes a changed date from the file at once, motion photos, 360° photos
-- Android's own questions before a change, access to all files, SD cards, app lock, smaller JPEGs, print, widget
+- Playing, cutting and cleaning videos, motion photos, 360° photos
+- SD cards, app lock, smaller JPEGs, print, widget
 - Speed and battery
 
 ## Left out or not finished

@@ -92,7 +92,12 @@ suspend fun saveEdit(context: Context, changes: Changes, photo: Photo, edit: Edi
 private suspend fun saveTurned(changes: Changes, photo: Photo, edit: Edit, isCopy: Boolean): SaveResult {
     val turn = { exif: ExifInterface -> exif.turn(edit.turns * 90, edit.isMirrored) }
     if (!isCopy) {
-        return resultOf(changes.edit(listOf(photo)) { changes.changeExif(it.uri, change = turn) })
+        return resultOf(changes.edit(listOf(photo)) {
+            changes.changeExif(it.uri) { exif ->
+                turn(exif)
+                exif.keepDay(photo.taken)
+            }
+        })
     }
     val isDone = withContext(Dispatchers.IO) {
         val copy = changes.copyOne(photo, placeBeside(photo, changes.seesAll), newName(photo, "edited", photo.name.substringAfterLast('.', "jpg")))
@@ -123,7 +128,7 @@ private suspend fun savePixels(context: Context, changes: Changes, photo: Photo,
         }
         return resultOf(changes.edit(listOf(photo)) {
             // Only now: its place may have been removed while this waited
-            keepDetails(changes, photo, result)
+            keepDetails(changes, photo, result, isReplaced = true)
             replaceContent(context, changes, it.uri, result)
         })
     } finally {
@@ -169,7 +174,7 @@ private val KeptTags = listOf(
 )
 
 // Camera, date and place stay. Not the orientation: the new pixels are the right way up.
-private fun keepDetails(changes: Changes, photo: Photo, target: File) {
+private fun keepDetails(changes: Changes, photo: Photo, target: File, isReplaced: Boolean = false) {
     try {
         val old = changes.openOriginal(photo.uri).use { ExifInterface(it) }
         val new = ExifInterface(target)
@@ -179,6 +184,8 @@ private fun keepDetails(changes: Changes, photo: Photo, target: File) {
             new.setAttribute(tag, value)
             hasAny = true
         }
+        // A copy is a new file, which gets the time of the old one
+        if (isReplaced && new.keepDay(photo.taken)) hasAny = true
         if (hasAny) {
             new.saveAttributes()
         }
