@@ -209,7 +209,7 @@ class RealAndroidTest {
     }
 
     @Test
-    fun `5 many names, also where one is taken`() {
+    fun `5 many names and one that is taken`() {
         seeAll()
         val photos = listOf("a.jpg", "b.jpg", "c.jpg").mapIndexed { i, name -> addPhoto(name, LocalDateTime.of(2024, 6, 15 - i, 12, 0)) }
         inApp { app.tags.add(listOf(photos[2]), listOf("Lake")) }
@@ -251,7 +251,7 @@ class RealAndroidTest {
     }
 
     @Test
-    fun `7 to the bin and back, then gone for good`() {
+    fun `7 to the bin and back and then gone for good`() {
         seeAll()
         val photo = addPhoto("Bin.jpg")
         assertEquals(listOf(photo.id), inApp { app.changes.toBin(listOf(photo)) }.photos.map { it.id })
