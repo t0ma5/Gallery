@@ -1,6 +1,7 @@
 package gallery.app.data
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -32,6 +33,15 @@ private fun compareNatural(a: List<String>, b: List<String>): Int {
         if (order != 0) return order
     }
     return a.size - b.size
+}
+
+// Of earlier years. Those of a 29 February are there on the 28th when the year has no 29th.
+fun onThisDay(photos: List<Photo>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<Photo> {
+    val isLast = today.monthValue == 2 && today.dayOfMonth == 28 && !today.isLeapYear
+    return photos.filter { photo ->
+        val day = Instant.ofEpochMilli(photo.taken).atZone(zone).toLocalDate()
+        day.year < today.year && day.monthValue == today.monthValue && (day.dayOfMonth == today.dayOfMonth || isLast && day.dayOfMonth == 29)
+    }
 }
 
 private val SearchDate = DateTimeFormatter.ofPattern("d MMMM yyyy yyyy-MM-dd", Locale.ENGLISH)

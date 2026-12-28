@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -22,6 +23,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 // Points in pixels of the original photo, as x, y, x, y
 @Immutable
@@ -51,6 +53,10 @@ data class Edit(
     // In PhotoFilters
     val filter: Int = 0,
     val tone: Tone = Tone(),
+    // Both from 0 to 1
+    val sharpness: Float = 0f,
+    // How dark the corners of the finished photo are
+    val edges: Float = 0f,
     // What is under these is only seen as large blocks. Their color has no meaning.
     val blocks: List<Stroke> = emptyList(),
     val strokes: List<Stroke> = emptyList(),
@@ -147,6 +153,9 @@ private fun mosaicOf(bitmap: Bitmap, across: Int, down: Int): Bitmap {
     return mosaic
 }
 
+// From the middle to the corner, and how dark it is there
+private val EdgeSteps = listOf(0f to 0f, 0.4f to 0f, 0.6f to 0.16f, 0.8f to 0.5f, 1f to 1f)
+
 class Painter(val typeface: Typeface?) {
     private val image = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -161,6 +170,21 @@ class Painter(val typeface: Typeface?) {
     }
 
     private val cover = Paint(line)
+
+    // Only where the photo is: a transparent part stays so
+    private val shade = Paint(Paint.DITHER_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+
+    private fun drawEdges(canvas: Canvas, frame: RectF, strength: Float) {
+        // A circle that is drawn wide as an oval: the corners are at 1
+        val colors = EdgeSteps.map { (_, dark) -> (dark * strength * 0.85f * 255).roundToInt() shl 24 }.toIntArray()
+        shade.shader = RadialGradient(0f, 0f, 1f, colors, EdgeSteps.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply {
+                setScale(frame.width() / 2 * sqrt(2f), frame.height() / 2 * sqrt(2f))
+                postTranslate(frame.centerX(), frame.centerY())
+            })
+        }
+        canvas.drawRect(frame, shade)
+    }
 
     // Of one photo, by the number of blocks across and down
     private val mosaics = HashMap<Pair<Int, Int>, Bitmap>()
@@ -186,13 +210,20 @@ class Painter(val typeface: Typeface?) {
         canvas.drawPath(pathOf(stroke.points), cover)
     }
 
-    // bitmap: the photo, its filter already applied, in any size. width, height: of the original. matrix: from the original to the canvas.
-    fun draw(canvas: Canvas, bitmap: Bitmap, edit: Edit, width: Int, height: Int, matrix: Matrix) {
+    // bitmap: the photo, already with its filter and sharpened, in any size. width, height: of the original.
+    // matrix: from the original to the canvas. frame: where the finished photo is on the canvas.
+    fun draw(canvas: Canvas, bitmap: Bitmap, edit: Edit, width: Int, height: Int, matrix: Matrix, frame: RectF) {
         canvas.save()
         canvas.concat(matrix)
         image.colorFilter = if (edit.tone == Tone()) null else ColorMatrixColorFilter(toneMatrix(edit.tone))
         canvas.drawBitmap(bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), image)
         for (stroke in edit.blocks) drawBlocks(canvas, bitmap, stroke, width, height)
+        if (edit.edges > 0) {
+            canvas.restore()
+            drawEdges(canvas, frame, edit.edges)
+            canvas.save()
+            canvas.concat(matrix)
+        }
         for (stroke in edit.strokes) {
             line.color = stroke.color
             line.strokeWidth = stroke.width
@@ -235,7 +266,7 @@ fun render(source: Source, edit: Edit, painter: Painter): Bitmap {
     val original = source.bitmap
     val width = source.width
     val height = source.height
-    val filtered = PhotoFilters[edit.filter].second.apply(original)
+    val filtered = sharpen(PhotoFilters[edit.filter].second.apply(original), edit.sharpness)
     // A huge photo was read smaller than it is
     val (outWidth, outHeight) = edit.copy(scale = minOf(edit.scale, original.width.toFloat() / width)).finalSize(width, height)
     val colors = original.colorSpace
@@ -253,6 +284,6 @@ fun render(source: Source, edit: Edit, painter: Painter): Bitmap {
         out.eraseColor(Color.BLACK)
     }
     // One of its own: the screen goes on using the other
-    Painter(painter.typeface).draw(Canvas(out), filtered, edit, width, height, matrix)
+    Painter(painter.typeface).draw(Canvas(out), filtered, edit, width, height, matrix, RectF(0f, 0f, outWidth.toFloat(), outHeight.toFloat()))
     return out
 }

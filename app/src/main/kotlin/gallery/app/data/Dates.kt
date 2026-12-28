@@ -109,6 +109,19 @@ fun typedDate(day: String, time: String, zone: ZoneId = ZoneId.systemDefault()):
 
 private val ExifDate = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ENGLISH)
 
+private val DateTags = listOf(
+    ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+    ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+)
+
+// As it is in the file
+fun ExifInterface.writtenDate() = "${getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)} ${getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)}"
+
+// null: the photo has no date of its own
+fun ExifInterface.dateTags(): List<String?>? = if (getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == null) null else DateTags.map(::getAttribute)
+
+fun ExifInterface.setDateTags(tags: List<String?>) = DateTags.zip(tags).forEach { (name, value) -> setAttribute(name, value) }
+
 fun ExifInterface.setDate(millis: Long, zone: ZoneId = ZoneId.systemDefault()) {
     val time = Instant.ofEpochMilli(millis).atZone(zone)
     // Without the distance to Greenwich, Android has to guess it

@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import gallery.app.R
+import gallery.app.data.OldDates
 import gallery.app.data.Photo
 import gallery.app.data.canSetDate
 import gallery.app.data.datesInNames
@@ -31,6 +33,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class DateStep { WHAT, SAME, MOVE }
 
@@ -40,14 +44,19 @@ private val TypedTime = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 private fun Long.inWords(format: DateTimeFormatter) = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).format(format)
 
-// onDates: the new ones, by the number of the photo
+// onDates: the new ones, by the number of the photo. onUndo: photos that get the date back that they had before this app changed it.
 @Composable
-fun DateBox(photos: List<Photo>, onClose: () -> Unit, onDates: (Map<Long, Long>) -> Unit) {
+fun DateBox(photos: List<Photo>, oldDates: OldDates, onClose: () -> Unit, onUndo: (List<Photo>) -> Unit, onDates: (Map<Long, Long>) -> Unit) {
     val can = remember(photos) { photos.filter { it.canSetDate() } }
     val named = remember(can) { datesInNames(can) }
     val isOne = can.size == 1
+    // By the number of the photo. null: still being read
+    val before by produceState(if (oldDates.isEmpty) emptyMap<Long, Long>() else null, can) {
+        if (value == null) value = withContext(Dispatchers.IO) { datesBefore(can, oldDates) }
+    }
+    val known = before ?: return
     val oldest = remember(can) { can.minOf { it.taken } }
-    var step by rememberSaveable { mutableStateOf(if (isOne && named.isEmpty()) DateStep.SAME else DateStep.WHAT) }
+    var step by rememberSaveable { mutableStateOf(if (isOne && named.isEmpty() && known.isEmpty()) DateStep.SAME else DateStep.WHAT) }
     var day by rememberSaveable { mutableStateOf(oldest.inWords(TypedDay)) }
     var time by rememberSaveable { mutableStateOf(oldest.inWords(TypedTime)) }
     val dates = remember(step, day, time, can) {
@@ -79,6 +88,10 @@ fun DateBox(photos: List<Photo>, onClose: () -> Unit, onDates: (Map<Long, Long>)
                     val note = if (isOne) named.values.first().inWords(DayAndTime) else stringResource(R.string.from_name_note, named.size, photos.size)
                     BoxRow(stringResource(R.string.from_name), note, isSentence = true) { onDates(named) }
                 }
+                if (known.isNotEmpty()) {
+                    val note = if (isOne) known.values.first().inWords(DayAndTime) else stringResource(R.string.from_name_note, known.size, photos.size)
+                    BoxRow(stringResource(R.string.date_before), note, isSentence = true) { onUndo(can.filter { it.id in known }) }
+                }
                 if (isOne) {
                     BoxRow(stringResource(R.string.choose_date), null) { step = DateStep.SAME }
                 } else {
@@ -91,6 +104,12 @@ fun DateBox(photos: List<Photo>, onClose: () -> Unit, onDates: (Map<Long, Long>)
             NumberField(stringResource(R.string.time), time, { time = it }, "14:30", ImeAction.Done, change)
         }
     }
+}
+
+// Only of those that still have the date this app gave them
+private fun datesBefore(photos: List<Photo>, oldDates: OldDates): Map<Long, Long> {
+    val old = oldDates.find(photos.mapTo(HashSet()) { it.id })
+    return photos.mapNotNull { photo -> old[photo.id]?.find { it.at / 1000 == photo.taken / 1000 }?.let { photo.id to it.before } }.toMap()
 }
 
 // Some keyboards for numbers have no line or colon, so 20240615 and 1430 are understood too

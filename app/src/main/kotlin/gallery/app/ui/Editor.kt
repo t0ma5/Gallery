@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,6 +72,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,6 +104,7 @@ import gallery.app.data.finalSize
 import gallery.app.data.matrixOf
 import gallery.app.data.readSource
 import gallery.app.data.saveEdit
+import gallery.app.data.sharpen
 import gallery.app.data.toList
 import gallery.app.data.turnMatrix
 import gallery.app.data.turnedSize
@@ -223,9 +228,13 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
         }
         hasFailed = value == null
     }
-    val filtered by produceState<Bitmap?>(null, source, edit.filter) {
-        value = source?.bitmap?.let { original ->
-            if (edit.filter == 0) original else withContext(Dispatchers.Default) { PhotoFilters[edit.filter].second.apply(original.copy(Bitmap.Config.ARGB_8888, true)) }
+    val filtered by produceState<Bitmap?>(null, source) {
+        val original = source?.bitmap ?: return@produceState
+        // One after the other: while a slider moves, only the newest value is worked on
+        snapshotFlow { state.edit.filter to state.edit.sharpness }.collect { (filter, sharpness) ->
+            value = if (filter == 0 && sharpness == 0f) original else withContext(Dispatchers.Default) {
+                sharpen(PhotoFilters[filter].second.apply(original.copy(Bitmap.Config.ARGB_8888, true)), sharpness)
+            }
         }
     }
     val leave = { if (edit == Edit() || isSaving) onClose() else askLeave = true }
@@ -318,7 +327,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                         val canvas = it.nativeCanvas
                         canvas.save()
                         canvas.clipRect(shown.clip)
-                        painter.draw(canvas, picture, now, from.width, from.height, shown.matrix)
+                        painter.draw(canvas, picture, now, from.width, from.height, shown.matrix, shown.cropOnScreen(edit.crop))
                         canvas.restore()
                     }
                     if (tool == Tool.CROP) {
@@ -346,7 +355,7 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                         ratio = new
                         if (new != null) state.change { it.copy(crop = largestCrop(new, it, from)) }
                     }, { angle -> state.change("angle") { it.copy(angle = angle) } }, { state.change { it.turned() } }, { state.change { it.mirrored() } }) { askSize = true }
-                    Tool.TUNE -> TuneTools(edit.tone) { key, tone -> state.change(key) { it.copy(tone = tone) } }
+                    Tool.TUNE -> TuneTools(edit) { key, new -> state.change(key) { new } }
                     Tool.FILTER -> FilterTools(from, edit.filter) { new -> state.change { it.copy(filter = new) } }
                     Tool.DRAW -> Column {
                         ColorRow(color) { color = it }
@@ -755,12 +764,18 @@ private fun CropTools(edit: Edit, source: Source, ratio: Float?, onRatio: (Float
 }
 
 @Composable
-private fun TuneTools(tone: Tone, onChange: (Any, Tone) -> Unit) {
-    Column(Modifier.padding(horizontal = SidePadding)) {
+private fun TuneTools(edit: Edit, onEdit: (Any, Edit) -> Unit) {
+    val tone = edit.tone
+    val onChange = { key: Any, new: Tone -> onEdit(key, edit.copy(tone = new)) }
+    // On a phone that is held sideways they would leave no room for the photo
+    val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * 0.4f).toDp() }
+    Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(horizontal = SidePadding)) {
         ToneRow(R.string.brightness, tone.brightness) { onChange(R.string.brightness, tone.copy(brightness = it)) }
         ToneRow(R.string.contrast, tone.contrast) { onChange(R.string.contrast, tone.copy(contrast = it)) }
         ToneRow(R.string.saturation, tone.saturation) { onChange(R.string.saturation, tone.copy(saturation = it)) }
         ToneRow(R.string.warmth, tone.warmth) { onChange(R.string.warmth, tone.copy(warmth = it)) }
+        AmountRow(R.string.sharpen, edit.sharpness) { onEdit(R.string.sharpen, edit.copy(sharpness = it)) }
+        AmountRow(R.string.dark_edges, edit.edges) { onEdit(R.string.dark_edges, edit.copy(edges = it)) }
     }
 }
 
@@ -771,6 +786,17 @@ private fun ToneRow(name: Int, value: Float, onChange: (Float) -> Unit) {
         val percent = (value * 100).roundToInt()
         // Easy to find the middle again
         SeekLine((value + 1) / 2, { onChange(((it * 2 - 1) * 100).roundToInt().let { p -> if (abs(p) < 4) 0 else p } / 100f) }, stringResource(name), Modifier.weight(1f), "$percent", middle = true)
+        Text("$percent", Modifier.width(40.dp), MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// From nothing on the left to all on the right
+@Composable
+private fun AmountRow(name: Int, value: Float, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Caps(stringResource(name), Modifier.width(104.dp), MaterialTheme.typography.labelSmall, MaterialTheme.colorScheme.onSurfaceVariant)
+        val percent = (value * 100).roundToInt()
+        SeekLine(value, { onChange((it * 100).roundToInt() / 100f) }, stringResource(name), Modifier.weight(1f), "$percent")
         Text("$percent", Modifier.width(40.dp), MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
     }
 }

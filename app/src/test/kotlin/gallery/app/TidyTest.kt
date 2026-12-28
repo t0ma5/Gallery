@@ -104,7 +104,8 @@ class TidyTest : ScreenTest() {
         rule.onNodeWithContentDescription("Cancel").performClick()
         longPress("Photo, IMG_5.jpg")
         menu("Change date")
-        rule.onNodeWithContentDescription("Date").assertDoesNotExist()
+        // The old dates are read first
+        waitFor(5_000) { rule.onAllNodesWithText(java.time.LocalDate.now().toString()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(java.time.LocalDate.now().toString()).performTextReplacement("2023-02-30")
         button("Change").assertDoesNotExist()
         rule.onNodeWithText("2023-02-30").performTextReplacement("20230228")

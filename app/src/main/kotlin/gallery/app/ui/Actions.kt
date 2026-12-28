@@ -73,6 +73,7 @@ import gallery.app.data.cleanCopy
 import gallery.app.data.coversWithFolderMoved
 import gallery.app.data.folderKey
 import gallery.app.data.load
+import gallery.app.data.numberedNames
 import gallery.app.data.readBackup
 import gallery.app.data.readSource
 import gallery.app.data.removeLocation
@@ -86,6 +87,7 @@ import gallery.app.data.writeBackup
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +129,7 @@ class Messages(private val scope: CoroutineScope, private val host: SnackbarHost
 sealed interface Ask {
     class Move(val photos: List<Photo>, val copy: Boolean) : Ask
     class Rename(val photo: Photo) : Ask
+    class RenameMany(val photos: List<Photo>) : Ask
     class DeleteForever(val photos: List<Photo>) : Ask
     class Details(val photo: Photo) : Ask
     class Clean(val photos: List<Photo>) : Ask
@@ -276,6 +279,30 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         }
     }
 
+    // By the number of the photo. Those that have their name already are left alone.
+    fun renameMany(photos: List<Photo>, names: Map<Long, String>): Unit = work {
+        val toDo = photos.filter { names[it.id].let { name -> name != null && name != it.name } }
+        if (toDo.isEmpty()) return@work
+        val renamed = Collections.synchronizedSet(HashSet<Long>())
+        val job = FileJob(R.plurals.renaming)
+        changes.edit(toDo, job) { photo -> changes.renameOne(photo, names.getValue(photo.id)).also { if (it) renamed += photo.id } } ?: return@work
+        val done = toDo.filter { it.id in renamed }
+        val undo = {
+            val now = app.library.allPhotos.associateBy { it.id }
+            // Android may have given another name, and the list may not be read again yet
+            renameMany(done.map { old -> now[old.id]?.takeIf { it.name != old.name } ?: old.copy(name = names.getValue(old.id)) }, done.associate { it.id to it.name })
+            Unit
+        }
+        messages.show(
+            when {
+                job.wasStopped -> context.getString(R.string.stopped, done.size, job.total)
+                done.size == toDo.size -> count(R.plurals.renamed, done.size)
+                else -> text(R.string.not_all_renamed)
+            },
+            undo.takeIf { done.isNotEmpty() },
+        )
+    }
+
     fun rename(photo: Photo, name: String) = work {
         if (changes.rename(photo, name) == 0) {
             messages.show(text(R.string.not_renamed))
@@ -385,12 +412,30 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
     fun setDates(photos: List<Photo>, dates: Map<Long, Long>) = work {
         val can = photos.filter { it.id in dates && it.canSetDate() }
         val job = FileJob(R.plurals.dating)
-        val done = if (can.isEmpty()) 0 else changes.edit(can, job) { changes.setDate(it, dates.getValue(it.id)) } ?: return@work
+        val change = withContext(Dispatchers.IO) { app.oldDates.begin() }
+        val done = if (can.isEmpty()) 0 else changes.edit(can, job) { changes.setDate(it, dates.getValue(it.id), change) } ?: return@work
+        val undo = { undoDates(can, change); Unit }
         messages.show(
             when {
                 job.wasStopped -> context.getString(R.string.stopped, done, job.total)
                 done == dates.size && photos.all { it.canSetDate() } -> count(R.plurals.dated, done)
                 else -> text(R.string.not_all_dated)
+            },
+            undo.takeIf { done > 0 },
+        )
+    }
+
+    // change: only what was done then, otherwise the last time for each photo
+    fun undoDates(photos: List<Photo>, change: File? = null) = work {
+        val old = withContext(Dispatchers.IO) { app.oldDates.find(photos.mapTo(HashSet()) { it.id }, change) }
+        val can = photos.filter { it.id in old }
+        val job = FileJob(R.plurals.dating)
+        val done = if (can.isEmpty()) 0 else changes.edit(can, job) { photo -> old.getValue(photo.id).any { changes.restoreDate(photo, it) } } ?: return@work
+        messages.show(
+            when {
+                job.wasStopped -> context.getString(R.string.stopped, done, job.total)
+                done == 0 || done < can.size && change == null -> text(R.string.not_all_undated)
+                else -> count(R.plurals.undated, done)
             },
         )
     }
@@ -574,6 +619,10 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
             actions.rename(ask.photo, it)
             close()
         }
+        is Ask.RenameMany -> RenameManyBox(ask.photos, app.library.allPhotos, close) {
+            actions.renameMany(ask.photos, it)
+            close()
+        }
         is Ask.DeleteForever -> Question(
             stringResource(R.string.delete_forever),
             pluralStringResource(R.plurals.delete_many, ask.photos.size, ask.photos.size),
@@ -601,7 +650,10 @@ fun AskBoxes(app: GalleryApp, actions: PhotoActions) {
             actions.makeSmaller(ask.photos, if (it == 0) -1 else 85)
         }
         is Ask.Collage -> CollageBox(app, ask.photos, actions.messages, close)
-        is Ask.Date -> DateBox(ask.photos, close) {
+        is Ask.Date -> DateBox(ask.photos, app.oldDates, close, {
+            actions.undoDates(it)
+            close()
+        }) {
             actions.setDates(ask.photos, it)
             close()
         }
@@ -662,5 +714,28 @@ private fun RenameBox(photo: Photo, onClose: () -> Unit, onRename: (String) -> U
     }
     Question(stringResource(R.string.rename), null, stringResource(R.string.rename), onClose, done) {
         NameField(name, { name = it }, stringResource(R.string.name), done)
+    }
+}
+
+@Composable
+private fun RenameManyBox(photos: List<Photo>, all: List<Photo>, onClose: () -> Unit, onRename: (Map<Long, String>) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val clean = fileName(name)
+    val names = remember(photos, all, clean) { if (clean.isEmpty()) emptyMap() else numberedNames(photos, clean, all) }
+    val done = { if (names.isNotEmpty()) onRename(names) }
+    ActionBox(
+        stringResource(R.string.rename),
+        stringResource(R.string.rename_many_text),
+        onClose,
+        listOfNotNull(
+            Action(stringResource(R.string.cancel), onClick = onClose),
+            Action(stringResource(R.string.rename), strong = true, onClick = done).takeIf { names.isNotEmpty() },
+        ),
+    ) {
+        NameField(name, { name = it }, stringResource(R.string.name), done)
+        if (names.isNotEmpty()) {
+            val inOrder = names.values.sorted()
+            Text(stringResource(R.string.from_to, inOrder.first(), inOrder.last()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

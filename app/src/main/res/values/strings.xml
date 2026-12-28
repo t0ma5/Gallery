@@ -15,6 +15,8 @@
     <string name="close">Close</string>
     <string name="search">Search</string>
     <string name="close_search">Close search</string>
+    <string name="on_this_day">On this day</string>
+    <string name="nothing_this_day">Nothing from this day in earlier years</string>
     <string name="bin">Bin</string>
     <string name="hidden_folders">Hidden folders</string>
     <string name="hidden_bin">Bin of hidden folders</string>
@@ -48,6 +50,18 @@
     <string name="folder_name">Name of the folder</string>
     <string name="rename">Rename</string>
     <string name="name">Name</string>
+    <string name="rename_many_text">All get this name and a number, the oldest first.</string>
+    <!-- The first and the last of the new names -->
+    <string name="from_to">%1$s to %2$s</string>
+    <string name="not_all_renamed">Not all were renamed</string>
+    <plurals name="renaming">
+        <item quantity="one">Renaming one item</item>
+        <item quantity="other">Renaming %1$,d of %2$,d</item>
+    </plurals>
+    <plurals name="renamed">
+        <item quantity="one">Renamed</item>
+        <item quantity="other">%,d renamed</item>
+    </plurals>
     <string name="no_app">No app on this phone can do that</string>
     <string name="cant_turn">Only JPEG, PNG and WebP photos can be turned</string>
     <string name="not_changed">Some photos were not changed</string>
@@ -238,6 +252,8 @@
     <string name="contrast">Contrast</string>
     <string name="saturation">Saturation</string>
     <string name="warmth">Warmth</string>
+    <string name="sharpen">Sharpen</string>
+    <string name="dark_edges">Dark edges</string>
     <string name="blocks">Hide with blocks</string>
     <string name="blocks_hint">Swipe over the photo, zoom with two fingers</string>
     <string name="zoom_hint">Zoom with two fingers</string>
@@ -306,6 +322,12 @@
     <string name="change_date">Change date</string>
     <string name="from_name">From the file name</string>
     <string name="from_name_note">For %1$,d of %2$,d</string>
+    <string name="date_before">Back to the date before</string>
+    <string name="not_all_undated">Not all got their old date back. Maybe they were changed since.</string>
+    <plurals name="undated">
+        <item quantity="one">The old date is back</item>
+        <item quantity="other">The old dates of %,d are back</item>
+    </plurals>
     <string name="choose_date">Choose a date</string>
     <string name="same_date">The same date for all</string>
     <string name="same_date_note">They keep their order</string>

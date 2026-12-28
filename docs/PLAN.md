@@ -8,7 +8,7 @@ A step is done when its tests are green on GitHub.
 
 **25 December 2026:** all seven steps are written and their tests are green. Later that day: folder tools, `.nomedia` folders,
 straightening, first release. 26 December: blocks, sharing always without details, backup file, large files, repeating videos.
-28 December: changing dates, similar photos, tidying up, long videos that go on, folders inside folders, a lock for hidden folders. Nothing has been tried on a real phone yet.
+28 December: changing dates, similar photos, tidying up, long videos that go on, folders inside folders, a lock for hidden folders. Later that day: undo for dates, many names at once, on this day, sharpening and dark edges. Nothing has been tried on a real phone yet.
 
 ## Steps
 
@@ -90,6 +90,12 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **The date** is written into the file, as Android reads it from there: EXIF with the distance to Greenwich, or the time in the header of a
   video. A name with only a day gives noon, and changes nothing when the day is right already. One with a time
   changes nothing when only the time zone differs. Not offered in folders with a `.nomedia` file, where Android reads no dates. Pixel phones name files by the time of Greenwich.
+- **Old dates** are noted before a photo is touched, in a file for each of the last 20 changes. One only comes back while the photo still has
+  the date it was given then. A photo that had no date of its own gets the one it was shown at, as Android would show today otherwise.
+- **Many names at once** are a word and a number, the oldest photo first. When another photo in the folder has one of the names, the numbers go on after the highest.
+- **On this day** shows only earlier years. Photos of a 29 February are there on the 28th when the year has no 29th.
+- **Sharpening** works on the brightness only and reaches further in a large photo, so the saved one looks like the one in the editor. The dark
+  edges belong to the cropped photo and lie under lines and text.
 - **Similar photos** are compared by their small pictures from Android, averaged to 9 x 9 fields. Shots within 30 seconds may differ more.
   Plain pictures such as white pages are left out, and so are videos. Nothing is chosen for the user, and one of each group stays.
 - **Tidy up** puts photos in the bin all at once at the end, so Android asks one time only. What was decided is kept until the month is

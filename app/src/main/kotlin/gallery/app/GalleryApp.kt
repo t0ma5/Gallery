@@ -8,6 +8,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.memory.MemoryCache
 import gallery.app.data.Changes
 import gallery.app.data.Library
+import gallery.app.data.OldDates
 import gallery.app.data.Settings
 import gallery.app.data.Tags
 import gallery.app.data.ThumbFetcher
@@ -31,6 +32,8 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var tags: Tags
         private set
+    lateinit var oldDates: OldDates
+        private set
     lateinit var changes: Changes
         private set
     lateinit var lock: AppLock
@@ -43,7 +46,8 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
         settings = Settings(this)
         library = Library(this, scope, settings)
         tags = Tags(this)
-        changes = Changes(this, library, tags)
+        oldDates = OldDates(this)
+        changes = Changes(this, library, tags, oldDates)
         lock = AppLock(this, settings)
         videoPlaces = VideoPlaces(this)
         registerActivityLifecycleCallbacks(lock)

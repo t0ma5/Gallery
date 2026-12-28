@@ -1,11 +1,9 @@
 ## New in VERSION
 
-1. **Change the date of photos and videos.** Gallery can read it from the file name, as with photos from chat apps, or you type it. For many at once: the same date for all, or all moved by the same time when the clock of the camera was wrong. The date is written into the file. Works for JPEG, PNG, WebP, MP4, MOV and 3GP, for dates from 1970 on.
-2. **Similar photos**, in the menu. Finds several shots of the same thing and the smaller copies that chat apps make. You compare them and choose what goes, nothing is chosen for you.
-3. **Tidy up**, in the menu. Go through a month one photo at a time: keep it or bin it, with undo. Nothing goes to the bin before the end, and you can go on another day.
-4. **Long videos go on where you stopped**, when they are longer than 5 minutes.
-5. **Folders inside folders**, in the settings, off at first. Only the top folders are shown then. Open one to see the folders in it.
-6. **Lock hidden folders**, in the settings, off at first. Asks for your fingerprint, face or PIN each time you open them, also when the app lock is off. It hides them in this app only: the photos are not encrypted, and other apps still see them.
+1. **Undo for changed dates.** After "Change date" there is an Undo at the bottom for a few seconds. Later, choose the photos again and tap "Change date", then "Back to the date before". Gallery remembers the last 20 changes. This works for dates changed from this version on.
+2. **Rename many at once.** Choose photos, then "Rename" in the menu: Lapland 001, Lapland 002 and so on, the oldest first. Numbers that are taken in the folder are left alone. With undo.
+3. **On this day**, in the menu. Photos and videos from this date in earlier years. No notifications.
+4. **Sharpen and dark edges** in the editor, under Colors.
 
 Nothing leaves your phone: Gallery still can't go online.
 

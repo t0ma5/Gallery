@@ -86,7 +86,7 @@ class FileJob(@param:PluralsRes val text: Int, val canStop: Boolean = true) {
 // photos: those it worked for. hasFailed: Android could not do it for others, which is something else than a user who said no.
 class Done(val photos: List<Photo>, val hasFailed: Boolean)
 
-class Changes(private val context: Context, private val library: Library, private val tags: Tags) {
+class Changes(private val context: Context, private val library: Library, private val tags: Tags, private val oldDates: OldDates) {
     private val resolver = context.contentResolver
     private val one = Mutex()
     private var waiting: CompletableDeferred<Boolean>? = null
@@ -395,12 +395,14 @@ class Changes(private val context: Context, private val library: Library, privat
         return count
     }
 
-    suspend fun rename(photo: Photo, name: String): Int? =
-        edit(listOf(photo)) {
-            val isRenamed = resolver.update(it.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0
-            if (isRenamed) takeTags(photo, photo.uri, photo.volume, photo.path, name)
-            isRenamed
-        }
+    suspend fun rename(photo: Photo, name: String): Int? = edit(listOf(photo)) { renameOne(it, name) }
+
+    // Inside of edit
+    fun renameOne(photo: Photo, name: String): Boolean {
+        val isRenamed = resolver.update(photo.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name) }, null) > 0
+        if (isRenamed) takeTags(photo, photo.uri, photo.volume, photo.path, name)
+        return isRenamed
+    }
 
     suspend fun turn(photos: List<Photo>, degrees: Int): Int? = edit(photos) { changeExif(it.uri) { exif -> exif.turn(degrees) } }
 
@@ -445,14 +447,40 @@ class Changes(private val context: Context, private val library: Library, privat
         true
     } ?: false
 
-    // Into the file, see Dates.kt
-    fun setDate(photo: Photo, millis: Long): Boolean {
-        if (!photo.isVideo) return changeExif(photo.uri) { it.setDate(millis) }
-        return resolver.openFileDescriptor(photo.uri, "rw")?.use { file ->
-            setVideoDate(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel, millis)
+    // Into the file, see Dates.kt. change: what the old one is noted in, before anything is written
+    fun setDate(photo: Photo, millis: Long, change: File): Boolean {
+        if (!photo.isVideo) {
+            return changeExif(photo.uri) { exif ->
+                val old = exif.dateTags()
+                exif.setDate(millis)
+                oldDates.add(change, OldDate(photo.id, millis, exif.writtenDate(), photo.taken, old))
+            }
+        }
+        return changeVideo(photo) { input, output ->
+            val old = videoDate(input)
+            oldDates.add(change, OldDate(photo.id, millis, "${millis / 1000}", old ?: photo.taken, null))
+            setVideoDate(input, output, millis)
             true
-        } ?: false
+        }
     }
+
+    // false: it has another date by now, so this one is not the one before
+    fun restoreDate(photo: Photo, old: OldDate): Boolean {
+        if (photo.isVideo) {
+            return changeVideo(photo) { input, output ->
+                val isSame = videoDate(input)?.let { "${it / 1000}" } == old.written
+                if (isSame) setVideoDate(input, output, old.before)
+                isSame
+            }
+        }
+        if (openOriginal(photo.uri).use { ExifInterface(it).writtenDate() } != old.written) return false
+        // It may have had no date. Then Android took the time the file was changed, which is now: so it gets the day it was shown at.
+        return changeExif(photo.uri) { exif -> if (old.tags != null) exif.setDateTags(old.tags) else exif.setDate(old.before) }
+    }
+
+    private fun changeVideo(photo: Photo, change: (FileChannel, FileChannel) -> Boolean): Boolean = resolver.openFileDescriptor(photo.uri, "rw")?.use { file ->
+        change(FileInputStream(file.fileDescriptor).channel, FileOutputStream(file.fileDescriptor).channel)
+    } ?: false
 
     // Not while the photo is being written. A video can take minutes and is never written over as a whole, so nobody waits for that.
     fun copyOne(photo: Photo, place: Place, name: String = photo.name): Uri? =

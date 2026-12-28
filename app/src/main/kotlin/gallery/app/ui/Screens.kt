@@ -80,11 +80,13 @@ import gallery.app.data.folderKey
 import gallery.app.data.foldersOf
 import gallery.app.data.isHidden
 import gallery.app.data.matches
+import gallery.app.data.onThisDay
 import gallery.app.data.openBranches
 import gallery.app.data.searchText
 import gallery.app.data.sorted
 import gallery.app.data.treeOf
 import gallery.app.data.withCover
+import java.time.LocalDate
 
 // What another app asked for
 class Pick(val images: Boolean, val videos: Boolean, val many: Boolean)
@@ -92,7 +94,7 @@ class Pick(val images: Boolean, val videos: Boolean, val many: Boolean)
 // Where the app begins: one of the lists, or a photo
 class Start(val place: String?, val photo: Long?)
 
-private enum class Where { ALL, FOLDERS, FAVORITES, VIDEOS, HIDDEN, BIN, HIDDEN_BIN }
+private enum class Where { ALL, FOLDERS, FAVORITES, VIDEOS, DAY, HIDDEN, BIN, HIDDEN_BIN }
 
 // single: a photo that another app opened; pick: another app wants some
 @Composable
@@ -267,7 +269,9 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
     val inBin = where == Where.BIN || where == Where.HIDDEN_BIN
     // What was in hidden folders has a bin of its own, behind the same lock
     val bin = remember(library.bin, hidden, where) { library.bin.filter { isHidden(it, hidden) == (where == Where.HIDDEN_BIN) } }
-    val photos = remember(all, where, folder?.id, search, sort, bin, onlyFavorites) {
+    // Looked at again when the list is opened or read anew, so it doesn't stay on yesterday
+    val today = remember(where, everything) { LocalDate.now() }
+    val photos = remember(all, where, today, folder?.id, search, sort, bin, onlyFavorites) {
         // Those from folders with a .nomedia file are only in their folders
         val listed = if (noMedia.isEmpty()) all else all.filterNot { it.isNoMedia }
         val base = when {
@@ -275,6 +279,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
             folder != null -> all.filter { it.folderId == folder.id && (!onlyFavorites || it.isFavorite) }
             where == Where.FAVORITES -> listed.filter { it.isFavorite }
             where == Where.VIDEOS -> listed.filter { it.isVideo }
+            where == Where.DAY -> onThisDay(listed, today)
             (where == Where.FOLDERS || inHidden) && search.isNullOrBlank() -> all
             else -> listed
         }
@@ -325,7 +330,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 chosen.isNotEmpty() -> ChosenRow(photos, chosen, inBin, pick, actions, onPicked, clear) { selected = ids.toSet() }
                 search != null -> SearchRow(search, { words = it }) { words = null }
                 else -> TopRow {
-                    val hasBack = folder != null || branch != null || inBin || inHidden
+                    val hasBack = folder != null || branch != null || inBin || inHidden || where == Where.DAY
                     if (hasBack) {
                         IconAction(R.drawable.ic_back, stringResource(R.string.back), back, Modifier.padding(start = 6.dp))
                     }
@@ -336,15 +341,16 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                             where == Where.HIDDEN_BIN -> stringResource(R.string.hidden_bin)
                             inBin -> stringResource(R.string.bin)
                             inHidden -> stringResource(R.string.hidden_folders)
+                            where == Where.DAY -> stringResource(R.string.on_this_day)
                             else -> stringResource(R.string.app_name)
                         },
                         Modifier.weight(1f).padding(start = if (hasBack) 6.dp else SidePadding, end = 12.dp).semantics { heading() },
                         MaterialTheme.typography.labelLarge,
                     )
-                    if (!inBin && !inHidden) {
+                    if (!inBin && !inHidden && where != Where.DAY) {
                         IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                     }
-                    MainMenu(app, actions, folder, branch?.folder, onlyFavorites, { onlyFavorites = it }, folderGrid, bin.takeIf { inBin }, inHidden, pick != null, { askSort = true }, { where = if (inHidden) Where.HIDDEN_BIN else Where.BIN }, {
+                    MainMenu(app, actions, folder, branch?.folder, onlyFavorites, { onlyFavorites = it }, folderGrid, bin.takeIf { inBin }, inHidden, pick != null || where == Where.DAY, { where = Where.DAY }, { askSort = true }, { where = if (inHidden) Where.HIDDEN_BIN else Where.BIN }, {
                         val show = {
                             app.lock.openHidden()
                             where = Where.HIDDEN
@@ -361,7 +367,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                 OnlySome(library)
             }
             JobRows(actions.running)
-            if (folder == null && branch == null && !inBin && !inHidden && search == null && chosen.isEmpty()) {
+            if (folder == null && branch == null && !inBin && !inHidden && where != Where.DAY && search == null && chosen.isEmpty()) {
                 Tabs(
                     listOf(
                         Where.ALL to stringResource(R.string.all),
@@ -390,6 +396,7 @@ private fun Browse(app: GalleryApp, actions: PhotoActions, pick: Pick?, onPicked
                             folder != null -> R.string.no_favorites
                             where == Where.FAVORITES -> R.string.no_favorites_yet
                             where == Where.VIDEOS -> R.string.no_videos
+                            where == Where.DAY -> R.string.nothing_this_day
                             else -> R.string.no_photos
                         },
                     ),
@@ -493,7 +500,7 @@ private fun ChosenRow(
                     },
                     Choice(R.string.move_to, divider = true) { actions.ask = Ask.Move(chosen, copy = false) },
                     Choice(R.string.copy_to) { actions.ask = Ask.Move(chosen, copy = true) },
-                    Choice(R.string.rename) { actions.ask = Ask.Rename(chosen[0]) }.takeIf { chosen.size == 1 },
+                    Choice(R.string.rename) { actions.ask = if (chosen.size == 1) Ask.Rename(chosen[0]) else Ask.RenameMany(chosen) },
                     Choice(R.string.change_date) { actions.ask = Ask.Date(chosen) }.takeIf { chosen.any { it.canSetDate() } },
                     Choice(R.string.use_as_cover) {
                         actions.useAsCover(chosen[0])
@@ -559,7 +566,9 @@ private fun MainMenu(
     // What is in the open bin
     bin: List<Photo>?,
     inHidden: Boolean,
-    isPicking: Boolean,
+    // Nothing else makes sense there
+    isOnlySorted: Boolean,
+    onDay: () -> Unit,
     onSort: () -> Unit,
     onBin: () -> Unit,
     onHidden: () -> Unit,
@@ -575,13 +584,14 @@ private fun MainMenu(
                 Choice(R.string.restore_all) { actions.restore(bin) },
                 Choice(R.string.empty_bin) { actions.askDelete(bin) },
             )
-            isPicking -> listOf(Choice(R.string.sort_by, action = onSort))
+            isOnlySorted -> listOf(Choice(R.string.sort_by, action = onSort))
             inHidden && folder == null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.hidden_bin, action = onBin))
             folder != null -> listOf(Choice(R.string.sort_by, action = onSort), Choice(R.string.only_favorites, onlyFavorites) { onOnlyFavorites(!onlyFavorites) }) +
                 folderChoices(app, actions, resources, folder, folderGrid, inHidden, onFolderGone)
             branch != null -> folderChoices(app, actions, resources, branch, folderGrid, inHidden, onFolderGone)
             else -> listOf(
                 Choice(R.string.sort_by, action = onSort),
+                Choice(R.string.on_this_day, action = onDay),
                 Choice(R.string.bin, action = onBin),
                 Choice(R.string.hidden_folders, action = onHidden),
                 Choice(R.string.duplicates, divider = true) { actions.open = Open.Duplicates },

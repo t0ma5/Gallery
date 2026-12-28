@@ -85,6 +85,10 @@ private const val FROM_1904_TO_1970 = 2_082_844_800L
 fun setVideoDate(input: FileChannel, output: FileChannel, millis: Long) =
     write(output, VideoDetails(input, everything = false, 0, input.size(), isBlind = false).dates(millis / 1000 + FROM_1904_TO_1970))
 
+// null: it has none
+fun videoDate(input: FileChannel): Long? =
+    VideoDetails(input, everything = false, 0, input.size(), isBlind = false).date().takeIf { it > FROM_1904_TO_1970 }?.let { (it - FROM_1904_TO_1970) * 1000 }
+
 private fun write(output: FileChannel, patches: List<Patch>) {
     val zeros = ByteArray(64 * 1024)
     for (patch in patches) {
@@ -132,6 +136,12 @@ private class VideoDetails(
             }
         }
         return patches
+    }
+
+    fun date(): Long {
+        val movie = boxes(start, end, isTop = true).find { it.type == Movie } ?: throw IOException("Not a video this understands")
+        val times = boxes(movie.body, movie.end).one("mvhd")
+        return if (read(times.body, 1, times.end).get(0).toInt() == 1) read(times.body + 4, 8, times.end).getLong(0) else read(times.body + 4, 4, times.end).unsigned(0)
     }
 
     fun dates(seconds: Long): List<Patch> {
