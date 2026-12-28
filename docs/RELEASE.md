@@ -1,10 +1,12 @@
 ## New in VERSION
 
-1. **Undo for changed dates.** After "Change date" there is an Undo at the bottom for a few seconds. Later, choose the photos again and tap "Change date", then "Back to the date before". Gallery remembers the last 20 changes. This works for dates changed from this version on.
-2. **Rename many at once.** Choose photos, then "Rename" in the menu: Lapland 001, Lapland 002 and so on, the oldest first. Numbers that are taken in the folder are left alone. With undo.
-3. **On this day**, in the menu. Photos and videos from this date in earlier years. No notifications.
-4. **Sharpen and dark edges** in the editor, under Colors.
+Two fixes for photos that have no date inside, such as screenshots:
 
-Nothing leaves your phone: Gallery still can't go online.
+1. **Copies stay on their day.** Before, a copy showed up under today.
+2. **Turned, edited and smaller photos stay on their day.** Before, they moved to today.
+
+When you remove the place or all details from such a photo, it still moves to today: Gallery adds nothing to a photo you want clean.
+
+Changing dates, renaming, moving, the bin and editing are now also tested on Android 11 and Android 17 before each release.
 
 For Android 11 and up, phones with arm64. Installs over the version before.
