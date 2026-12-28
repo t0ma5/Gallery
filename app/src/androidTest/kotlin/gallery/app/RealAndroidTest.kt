@@ -29,6 +29,7 @@ import gallery.app.data.SaveResult
 import gallery.app.data.numberedNames
 import gallery.app.data.saveEdit
 import java.io.File
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
@@ -119,12 +120,20 @@ class RealAndroidTest {
         val path = "$storage/$FOLDER$name"
         shell("cp $file $path")
         file.delete()
-        fun two(number: Int) = number.toString().padStart(2, '0')
-        shell("touch -m -t ${changed.year}${two(changed.monthValue)}${two(changed.dayOfMonth)}${two(changed.hour)}${two(changed.minute)}.${two(changed.second)} $path")
+        setTime(path, changed)
         assertTrue("$path is not there", path in shell("ls $path"))
         scan(path)
         return waitForPhoto(name)
     }
+
+    // Not a file of just now: Android 11 may still read it as empty, and no Android looks at one again that changes twice in the same second
+    private fun setTime(path: String, time: LocalDateTime) {
+        shell("sync")
+        shell("touch -m -d ${Instant.ofEpochMilli(millis(time))} $path")
+    }
+
+    // So that the next change is in another second
+    private fun nextSecond() = SystemClock.sleep(1_100)
 
     private fun millis(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -165,6 +174,7 @@ class RealAndroidTest {
         val change = app.oldDates.begin()
         assertEquals(1, inApp { app.changes.edit(listOf(photo)) { app.changes.setDate(it, new, change) } })
         waitFor("the new date") { find(photo.name)?.taken == new }
+        nextSecond()
         val old = app.oldDates.find(setOf(photo.id), change).getValue(photo.id).single()
         assertEquals(1, inApp { app.changes.edit(listOf(photo)) { app.changes.restoreDate(it, old) } })
         waitFor("the old date") { find(photo.name)?.taken == photo.taken }
@@ -186,6 +196,7 @@ class RealAndroidTest {
         val new = millis(LocalDateTime.of(2019, 7, 2, 3, 4, 5))
         assertEquals(1, inApp { app.changes.edit(listOf(photo)) { app.changes.setDate(it, new, change) } })
         waitFor("the new date") { find(photo.name)?.taken == new }
+        nextSecond()
         val old = app.oldDates.find(setOf(photo.id), change).getValue(photo.id).single()
         assertEquals(1, inApp { app.changes.edit(listOf(photo)) { app.changes.restoreDate(it, old) } })
         waitFor("the old date") { find(photo.name)?.taken == photo.taken }
@@ -196,6 +207,7 @@ class RealAndroidTest {
         seeAll()
         val path = "$storage/${FOLDER}Video.mp4"
         shell("screenrecord --time-limit 2 $path")
+        setTime(path, LocalDateTime.of(2020, 1, 2, 3, 4))
         scan(path)
         val video = waitForPhoto("Video.mp4")
         assertTrue(video.isVideo)
@@ -203,6 +215,7 @@ class RealAndroidTest {
         val change = app.oldDates.begin()
         assertEquals(1, inApp { app.changes.edit(listOf(video)) { app.changes.setDate(it, new, change) } })
         waitFor("the new date") { find(video.name)?.taken == new }
+        nextSecond()
         val old = app.oldDates.find(setOf(video.id), change).getValue(video.id).single()
         assertEquals(1, inApp { app.changes.edit(listOf(video)) { app.changes.restoreDate(it, old) } })
         waitFor("the old date") { find(video.name)?.taken?.div(1000) == old.before / 1000 }
@@ -248,6 +261,15 @@ class RealAndroidTest {
         assertEquals(1, inApp { app.changes.copy(listOf(moved), Place(photo.volume, FOLDER)) })
         assertEquals(photo.taken, waitForPhoto("Moved.jpg").taken)
         assertTrue(File(storage, "${OTHER}Moved.jpg").exists())
+    }
+
+    @Test
+    fun `9 a turned photo without a date stays on its day`() {
+        seeAll()
+        val photo = addPhoto("Turned.jpg", LocalDateTime.of(2021, 3, 4, 5, 6, 7))
+        assertEquals(1, inApp { app.changes.turn(listOf(photo), 90) })
+        waitFor("the turned photo") { find(photo.name)?.modified != photo.modified }
+        assertEquals(photo.taken, find(photo.name)!!.taken)
     }
 
     @Test

@@ -519,6 +519,7 @@ class Changes(private val context: Context, private val library: Library, privat
         var isDone = false
         try {
             (resolver.openOutputStream(uri, "w") ?: throw IOException("Can't write $uri")).use(write)
+            if (taken != null) keepTime(uri, taken)
             isDone = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null) > 0
         } finally {
             if (!isDone) {
@@ -526,6 +527,16 @@ class Changes(private val context: Context, private val library: Library, privat
             }
         }
         return uri
+    }
+
+    // Android forgets the date it was told as soon as it reads the file. When there is none inside, as in a screenshot, it goes by the
+    // time of the file.
+    private fun keepTime(uri: Uri, taken: Long) {
+        val isKept = attempt {
+            val path = resolver.query(uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            path != null && File(path).setLastModified(taken)
+        }
+        if (!isKept) Log.w("Gallery", "The new file has the time of now")
     }
 }
 
