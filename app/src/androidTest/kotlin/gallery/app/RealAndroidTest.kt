@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +27,7 @@ import gallery.app.data.Painter
 import gallery.app.data.Photo
 import gallery.app.data.Place
 import gallery.app.data.SaveResult
+import gallery.app.data.editedCopy
 import gallery.app.data.numberedNames
 import gallery.app.data.saveEdit
 import java.io.File
@@ -314,6 +316,33 @@ class RealAndroidTest {
         val image = BitmapFactory.decodeFile("$storage/$FOLDER${photo.name}")
         assertTrue(Color.red(image.getPixel(2, 2)) < 60)
         assertTrue(Color.red(image.getPixel(160, 240)) > 180)
+    }
+
+    @Test
+    fun `91 sharing from the editor leaves nothing behind`() {
+        seeAll()
+        val photo = addPhoto("Shared.jpg") {
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2024:06:15 14:30:00")
+            setLatLong(61.5, 23.75)
+        }
+        val original = File(storage, "$FOLDER${photo.name}").readBytes()
+        for (isClean in listOf(false, true)) {
+            val (result, file) = inApp { editedCopy(app, app.changes, photo, Edit(crop = Crop(0f, 0f, 0.5f, 1f)), Painter(null), isClean) }
+            assertEquals(SaveResult.SAVED, result)
+            // The way the other app gets it
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file!!)
+            assertEquals("image/jpeg", app.contentResolver.getType(uri))
+            val image = app.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
+            assertEquals(320 to 480, image.width to image.height)
+            val details = app.contentResolver.openInputStream(uri)!!.use { ExifInterface(it) }
+            assertNull(details.latLong)
+            assertEquals(!isClean, details.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) != null)
+        }
+        inApp { app.library.refresh() }
+        SystemClock.sleep(1_500)
+        assertEquals(listOf(photo.name), File(storage, FOLDER).list()!!.toList())
+        assertEquals(1, app.library.photos!!.count { it.path == FOLDER })
+        assertTrue(original.contentEquals(File(storage, "$FOLDER${photo.name}").readBytes()))
     }
 }
 

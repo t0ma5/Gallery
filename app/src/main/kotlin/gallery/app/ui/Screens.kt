@@ -120,7 +120,11 @@ fun GalleryScreens(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().quietIf(actions.open != null || actions.tool != null)) {
                 when {
-                    single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, actions, onClose)
+                    single != null && toEdit -> {
+                        // The one of the media index has its real date, which may be written into the file
+                        val ours = app.library.photos?.find { it.id == single.id }
+                        Editor(app, ours ?: single, isOurs = ours != null, actions, onClose)
+                    }
                     single != null -> Outside(app, single, actions, onClose)
                     app.library.access == Access.NONE -> AskAccess(app.library)
                     // Another app that wants a photo has no use for it

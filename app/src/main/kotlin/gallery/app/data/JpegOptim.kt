@@ -34,6 +34,7 @@ object JpegOptim {
                 return 0
             }
             ExifInterface(work).apply { if (keepDay(photo.taken)) saveAttributes() }
+            if (work.length() >= before) return 0
             replaceContent(context, changes, photo.uri, work)
             return before - work.length()
         } finally {

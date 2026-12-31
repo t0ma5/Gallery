@@ -80,7 +80,8 @@ suspend fun saveEdit(context: Context, changes: Changes, photo: Photo, edit: Edi
     if (edit.isOnlyTurned && photo.canTurn()) saveTurned(changes, photo, edit, isCopy) else savePixels(context, changes, photo, edit, painter, isCopy)
 }
 
-// For another app, in the folder of the shared copies. isClean: without date, camera and place. No file when it didn't work.
+// For another app, in the folder of the shared copies. Never with the place: Android hides it from most apps when they get the photo
+// itself, but not in a file like this. isClean: also without date and camera. No file when it didn't work.
 suspend fun editedCopy(context: Context, changes: Changes, photo: Photo, edit: Edit, painter: Painter, isClean: Boolean): Pair<SaveResult, File?> {
     val folder = File(context.cacheDir, "share/${System.nanoTime()}")
     val mime = outputMime(photo.mime)
@@ -91,7 +92,7 @@ suspend fun editedCopy(context: Context, changes: Changes, photo: Photo, edit: E
             folder.mkdirs()
         }
         draw(context, photo, edit, painter, mime, file)
-        if (!isClean) withContext(Dispatchers.IO) { keepDetails(changes, photo, file) }
+        if (!isClean) withContext(Dispatchers.IO) { keepDetails(changes, photo, file, withPlace = false) }
         SaveResult.SAVED
     }
     if (result == SaveResult.SAVED) return result to file
@@ -130,7 +131,10 @@ private suspend fun saveTurned(changes: Changes, photo: Photo, edit: Edit, isCop
     }
     val isDone = withContext(Dispatchers.IO) {
         val copy = changes.copyOne(photo, placeBeside(photo, changes.seesAll), newName(photo, "edited", photo.name.substringAfterLast('.', "jpg")))
-        copy != null && changes.changeExif(copy, change = turn)
+        copy != null && changes.changeExif(copy) { exif ->
+            turn(exif)
+            exif.keepDay(photo.taken)
+        }
     }
     changes.refresh()
     return if (isDone) SaveResult.SAVED else SaveResult.FAILED
@@ -199,7 +203,7 @@ private val KeptTags = listOf(
 )
 
 // Camera, date and place stay. Not the orientation: the new pixels are the right way up.
-private fun keepDetails(changes: Changes, photo: Photo, target: File, isReplaced: Boolean = false) {
+private fun keepDetails(changes: Changes, photo: Photo, target: File, isReplaced: Boolean = false, withPlace: Boolean = true) {
     try {
         val old = changes.openOriginal(photo.uri).use { ExifInterface(it) }
         val new = ExifInterface(target)
@@ -209,6 +213,7 @@ private fun keepDetails(changes: Changes, photo: Photo, target: File, isReplaced
             new.setAttribute(tag, value)
             hasAny = true
         }
+        if (!withPlace) removeLocation(new)
         // A copy is a new file, which gets the time of the old one
         if (isReplaced && new.keepDay(photo.taken)) hasAny = true
         if (hasAny) {

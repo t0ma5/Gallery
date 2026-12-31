@@ -95,16 +95,18 @@ dates, many names and sharpening worked on the owner's phone. 31 December: shari
   the date it was given then. A photo that had no date of its own gets the one it was shown at, as Android would show today otherwise.
   When its date came without a time zone, the one Android had guessed is written with it, for the same reason.
 - **Changed photos stay on their day.** A photo without a whole date in it, such as a screenshot, is shown by the time of its file. So turning,
-  editing and making it smaller write the day it was shown at into it, and a copy gets the time of the old file. Not when details are
+  editing and making it smaller write the day it was shown at into it, and a copy gets the time of the old file. One that has a date but no
+  time zone gets the zone. If Android had shown it by the time of its file until then, it moves to the date inside. Not when details are
   removed: what was asked to be private gets nothing new, so such a photo goes to today.
 - **Many names at once** are a word and a number, the oldest photo first. When another photo in the folder has one of the names, the numbers go on after the highest.
 - **On this day** shows only earlier years. Photos of a 29 February are there on the 28th when the year has no 29th.
 - **Sharpening** and the filters keep no colors beyond sRGB, so very strong ones of newer phones get a little weaker. Sharpening works on the brightness only and reaches further in a large photo, so the saved one looks like the one in the editor. The dark
   edges belong to the cropped photo and lie under lines and text.
-- **Sharing from the editor** makes a copy in the app's own cache, which goes away after an hour. The details go along or not, as with
-  every other share. What is under blocks is never in it, not even as a small picture.
+- **Sharing from the editor** makes a copy in the app's own cache. Copies older than an hour are removed at the next share or start. The place
+  is never in it: Android hides it from most apps when they get the photo itself, but it can't do that here. Camera and date go by the setting. What is under blocks is never in it, not even as a small picture.
 - **Comparing** shows the same part of two photos, not the same pixels, so photos of other sizes fit too. One above the other, or side by
-  side when the phone is held sideways. Photos of more than 4096 pixels on a side are shown a little smaller, as two whole ones may not fit into memory.
+  side when the phone is held sideways. Photos of more than 4096 pixels on a side (12 megapixels) are made smaller, as two whole ones may not
+  fit into memory. So the finest details of two photos of 50 megapixels can't be told apart there.
 - **The icon** has the mountains exactly in the middle. The sun doesn't count.
 - **Similar photos** are compared by their small pictures from Android, averaged to 9 x 9 fields. Shots within 30 seconds may differ more.
   Plain pictures such as white pages are left out, and so are videos. Nothing is chosen for the user, and one of each group stays.

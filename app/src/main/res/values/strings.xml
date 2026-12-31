@@ -288,6 +288,8 @@
     <string name="compare">Compare</string>
     <!-- Shows another photo instead of this one -->
     <string name="next">Next</string>
+    <!-- For screen readers -->
+    <string name="next_instead">Next instead of %s</string>
     <string name="delete_named">Delete %s</string>
     <string name="tidy_up">Tidy up</string>
     <string name="tidy_note">Choose a month and go through it one by one. Nothing is deleted before the end.</string>

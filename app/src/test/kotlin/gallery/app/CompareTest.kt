@@ -22,6 +22,7 @@ import gallery.app.data.Painter
 import gallery.app.data.SaveResult
 import gallery.app.data.Stroke
 import gallery.app.data.editedCopy
+import gallery.app.data.saveEdit
 import gallery.app.ui.Look
 import gallery.app.ui.placeOf
 import java.io.File
@@ -155,6 +156,16 @@ class CompareTest : ScreenTest() {
     }
 
     @Test
+    fun `turned copies of photos without a date stay on their day`() {
+        waitForPhotos()
+        val photo = photo("IMG_5.jpg").copy(taken = 1_600_000_000_000)
+        inApp { assertEquals(SaveResult.SAVED, saveEdit(app, app.changes, photo, Edit().turned(), Painter(null), isCopy = true)) }
+        waitFor(10_000) { app.library.photos?.size == 22 }
+        val copy = app.library.photos!!.first { it.name == "IMG_5_edited.jpg" }
+        assertTrue(ExifInterface(media.file(copy.id)).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)!!.startsWith("2020:09:13"))
+    }
+
+    @Test
     fun `an edited copy has the details only when they are wanted`() {
         waitForPhotos()
         val photo = photo("IMG_5.jpg")
@@ -172,7 +183,8 @@ class CompareTest : ScreenTest() {
         }
         val whole = ExifInterface(copy(isClean = false))
         assertEquals("2019:03:04 05:06:07", whole.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
-        assertEquals(61.5, whole.latLong!![0], 0.001)
+        // Never the place, as Android hides it from most apps too
+        assertNull(whole.latLong)
         // Or what is under the blocks could be seen there
         assertFalse(whole.hasThumbnail())
         val clean = ExifInterface(copy(isClean = true))

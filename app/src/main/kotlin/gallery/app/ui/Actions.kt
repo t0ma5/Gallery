@@ -52,7 +52,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.withStarted
 import androidx.print.PrintHelper
 import gallery.app.GalleryApp
 import gallery.app.R
@@ -335,11 +337,12 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         start(Intent.createChooser(intent, null))
     }
 
-    // As it is in the editor now. Nothing is saved, the copy goes away by itself.
-    fun shareEdit(photo: Photo, edit: Edit, painter: Painter, onDone: () -> Unit) = work {
+    // As it is in the editor now. Nothing is saved, old copies are removed at a later start or share.
+    // screen: Android lets no app open a window from the background, so that waits until the user is back
+    suspend fun shareEdit(photo: Photo, edit: Edit, painter: Painter, screen: Lifecycle) {
         val (result, file) = editedCopy(app, changes, photo, edit, painter, sharesClean)
-        onDone()
         if (file != null) {
+            screen.withStarted { }
             send(listOf(FileProvider.getUriForFile(context, "${context.packageName}.files", file)), listOf(outputMime(photo.mime)))
         } else {
             messages.show(text(if (result == SaveResult.TOO_BIG) R.string.too_big else R.string.not_shared))

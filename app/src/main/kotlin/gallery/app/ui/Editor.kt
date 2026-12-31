@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -75,8 +76,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,6 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Crop
@@ -215,6 +219,8 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, actions: PhotoActions
     // Or making a copy to share
     var isSaving by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val screen = LocalLifecycleOwner.current.lifecycle
     var hasFailed by remember { mutableStateOf(false) }
     val edit = state.edit
     val source by produceState<Source?>(null, photo.uri) {
@@ -284,14 +290,21 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, actions: PhotoActions
                 state.redo()
             }, enabled = state.canRedo && !isSaving)
             if (isSaving) {
-                Caps(stringResource(if (isSharing) R.string.preparing_share else R.string.saving), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Caps(stringResource(if (isSharing) R.string.preparing_share else R.string.saving), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             } else if (edit != Edit()) {
                 IconAction(R.drawable.ic_share, stringResource(R.string.share), {
                     isSaving = true
                     isSharing = true
-                    actions.shareEdit(photo, edit, painter) {
-                        isSaving = false
-                        isSharing = false
+                    // Ends when the editor is closed, for example with the hidden folders
+                    scope.launch {
+                        try {
+                            actions.shareEdit(photo, edit, painter, screen)
+                        } finally {
+                            isSaving = false
+                            isSharing = false
+                        }
                     }
                 })
                 MenuAction(R.drawable.ic_check, stringResource(R.string.save)) {

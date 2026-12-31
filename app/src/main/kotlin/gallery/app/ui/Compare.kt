@@ -9,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,11 +36,13 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -84,38 +85,40 @@ fun CompareScreen(app: GalleryApp, actions: PhotoActions, ids: List<Long>, onClo
     val first = photos.find { it.id == firstId } ?: photos.first { it.id != secondId }
     val second = photos.find { it.id == secondId && it.id != first.id } ?: photos.first { it.id != first.id }
     var look by remember(ids) { mutableStateOf(Look()) }
+    // With more than two the next photo comes in its place, and an impatient second tap would mean that one
+    var isDeleting by remember { mutableStateOf(false) }
     // Not the one on the other side
     fun nextTo(photo: Photo, other: Photo): Photo {
         val at = photos.indexOf(photo)
         return (1..photos.size).map { photos[(at + it) % photos.size] }.first { it.id != other.id }
     }
     ToolScreen(stringResource(R.string.compare), onClose) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
-            val hasMore = photos.size > 2
-            val one = @Composable { modifier: Modifier ->
-                val next = {
-                    secondId = second.id
-                    firstId = nextTo(first, second).id
-                }
-                Side(first, { look }, { look = it }, { actions.toBin(listOf(first)) }, modifier, next.takeIf { hasMore })
-            }
-            val other = @Composable { modifier: Modifier ->
-                val next = {
-                    firstId = first.id
-                    secondId = nextTo(second, first).id
-                }
-                Side(second, { look }, { look = it }, { actions.toBin(listOf(second)) }, modifier, next.takeIf { hasMore })
-            }
-            if (maxWidth > maxHeight) {
-                Row(Modifier.fillMaxSize()) {
-                    one(Modifier.weight(1f).padding(end = 1.dp))
-                    other(Modifier.weight(1f))
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    one(Modifier.weight(1f))
-                    other(Modifier.weight(1f))
-                }
+        val hasMore = photos.size > 2
+        val nextFirst = {
+            secondId = second.id
+            firstId = nextTo(first, second).id
+        }
+        val nextSecond = {
+            firstId = first.id
+            secondId = nextTo(second, first).id
+        }
+        val delete = { photo: Photo ->
+            isDeleting = true
+            actions.toBin(listOf(photo)) { isDeleting = false }
+        }
+        // One layout for both ways to hold the phone: the photos would be read again otherwise
+        Layout({
+            Side(first, { look }, { look = it }, !isDeleting, { delete(first) }, nextFirst.takeIf { hasMore })
+            Side(second, { look }, { look = it }, !isDeleting, { delete(second) }, nextSecond.takeIf { hasMore })
+        }, Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) { sides, space ->
+            val isWide = space.maxWidth > space.maxHeight
+            val gap = 1.dp.roundToPx()
+            val width = if (isWide) (space.maxWidth - gap) / 2 else space.maxWidth
+            val height = if (isWide) space.maxHeight else space.maxHeight / 2
+            val (one, other) = sides.map { it.measure(Constraints.fixed(width, height)) }
+            layout(space.maxWidth, space.maxHeight) {
+                one.place(0, 0)
+                if (isWide) other.place(width + gap, 0) else other.place(0, height)
             }
         }
     }
@@ -123,16 +126,19 @@ fun CompareScreen(app: GalleryApp, actions: PhotoActions, ids: List<Long>, onClo
 
 // look is only read while drawing and by the fingers, so nothing else is worked out again while they move
 @Composable
-private fun Side(photo: Photo, look: () -> Look, onLook: (Look) -> Unit, onDelete: () -> Unit, modifier: Modifier, onNext: (() -> Unit)?) {
-    Column(modifier) {
+private fun Side(photo: Photo, look: () -> Look, onLook: (Look) -> Unit, canDelete: Boolean, onDelete: () -> Unit, onNext: (() -> Unit)?) {
+    Column {
         key(photo.id) { Picture(photo, look, onLook, Modifier.weight(1f).fillMaxWidth()) }
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = SidePadding, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 Text(sizeAndPlace(photo), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
             }
-            if (onNext != null) LineButton(stringResource(R.string.next), onNext, Modifier.padding(start = 12.dp))
-            IconAction(R.drawable.ic_delete, stringResource(R.string.delete_named, photo.name), onDelete)
+            if (onNext != null) {
+                val label = stringResource(R.string.next_instead, photo.name)
+                LineButton(stringResource(R.string.next), onNext, Modifier.padding(start = 12.dp).semantics { contentDescription = label })
+            }
+            IconAction(R.drawable.ic_delete, stringResource(R.string.delete_named, photo.name), onDelete, enabled = canDelete)
         }
     }
 }
