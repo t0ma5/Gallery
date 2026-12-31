@@ -158,7 +158,7 @@ class CompareTest : ScreenTest() {
     @Test
     fun `turned copies of photos without a date stay on their day`() {
         waitForPhotos()
-        val photo = photo("IMG_5.jpg").copy(taken = 1_600_000_000_000)
+        val photo = photo("IMG_5.jpg").let { it.copy(taken = 1_600_000_000_000, size = media.file(it.id).length()) }
         inApp { assertEquals(SaveResult.SAVED, saveEdit(app, app.changes, photo, Edit().turned(), Painter(null), isCopy = true)) }
         waitFor(10_000) { app.library.photos?.size == 22 }
         val copy = app.library.photos!!.first { it.name == "IMG_5_edited.jpg" }
