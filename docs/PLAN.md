@@ -8,7 +8,8 @@ A step is done when its tests are green on GitHub.
 
 **25 December 2026:** all seven steps are written and their tests are green. Later that day: folder tools, `.nomedia` folders,
 straightening, first release. 26 December: blocks, sharing always without details, backup file, large files, repeating videos.
-28 December: changing dates, similar photos, tidying up, long videos that go on, folders inside folders, a lock for hidden folders. Later that day: undo for dates, many names at once, on this day, sharpening and dark edges. Nothing has been tried on a real phone yet.
+28 December: changing dates, similar photos, tidying up, long videos that go on, folders inside folders, a lock for hidden folders. Later that day: undo for dates, many names at once, on this day, sharpening and dark edges. Undo for
+dates, many names and sharpening worked on the owner's phone. 31 December: sharing from the editor, comparing photos, a new icon.
 
 ## Steps
 
@@ -100,6 +101,11 @@ straightening, first release. 26 December: blocks, sharing always without detail
 - **On this day** shows only earlier years. Photos of a 29 February are there on the 28th when the year has no 29th.
 - **Sharpening** and the filters keep no colors beyond sRGB, so very strong ones of newer phones get a little weaker. Sharpening works on the brightness only and reaches further in a large photo, so the saved one looks like the one in the editor. The dark
   edges belong to the cropped photo and lie under lines and text.
+- **Sharing from the editor** makes a copy in the app's own cache, which goes away after an hour. The details go along or not, as with
+  every other share. What is under blocks is never in it, not even as a small picture.
+- **Comparing** shows the same part of two photos, not the same pixels, so photos of other sizes fit too. One above the other, or side by
+  side when the phone is held sideways. Photos of more than 4096 pixels on a side are shown a little smaller, as two whole ones may not fit into memory.
+- **The icon** has the mountains exactly in the middle. The sun doesn't count.
 - **Similar photos** are compared by their small pictures from Android, averaged to 9 x 9 fields. Shots within 30 seconds may differ more.
   Plain pictures such as white pages are left out, and so are videos. Nothing is chosen for the user, and one of each group stays.
 - **Tidy up** puts photos in the bin all at once at the end, so Android asks one time only. What was decided is kept until the month is

@@ -229,6 +229,8 @@
     <string name="save">Save</string>
     <string name="save_copy">Save a copy</string>
     <string name="replace_original">Replace original</string>
+    <string name="preparing_share">Preparing</string>
+    <string name="not_shared">It could not be shared</string>
     <string name="saving">Saving</string>
     <string name="saved">Saved</string>
     <string name="not_saved">It could not be saved</string>
@@ -281,7 +283,12 @@
     <string name="comparing">Comparing, %d %%</string>
     <string name="similar">Similar photos</string>
     <string name="no_similar">No similar photos</string>
-    <string name="similar_note">Tap the picture to look at one and swipe to compare, or the name to choose it. One of each group stays.</string>
+    <string name="similar_note">Tap the picture to look at one, or the name to choose it. One of each group stays.</string>
+    <!-- Two photos next to each other -->
+    <string name="compare">Compare</string>
+    <!-- Shows another photo instead of this one -->
+    <string name="next">Next</string>
+    <string name="delete_named">Delete %s</string>
     <string name="tidy_up">Tidy up</string>
     <string name="tidy_note">Choose a month and go through it one by one. Nothing is deleted before the end.</string>
     <!-- Which photo, of how many -->

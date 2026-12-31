@@ -58,7 +58,7 @@ fun removeOldCopies(context: Context) {
 }
 
 // Another app gives any name to its files, also one that leads out of the folder
-private fun safeName(name: String, instead: String) = name.substringAfterLast('/').trimStart('.').filter { it >= ' ' }.ifEmpty { instead }
+fun safeName(name: String, instead: String) = name.substringAfterLast('/').trimStart('.').filter { it >= ' ' }.ifEmpty { instead }
 
 private fun cleanVideoCopy(context: Context, video: Photo, folder: File): File {
     folder.mkdirs()

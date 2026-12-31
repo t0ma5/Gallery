@@ -76,8 +76,37 @@ fun placeBeside(photo: Photo, seesAll: Boolean) =
 fun newName(photo: Photo, addition: String, ending: String) = "${photo.name.substringBeforeLast('.')}_$addition.$ending"
 
 // isCopy = false: the original is replaced
-suspend fun saveEdit(context: Context, changes: Changes, photo: Photo, edit: Edit, painter: Painter, isCopy: Boolean): SaveResult = try {
+suspend fun saveEdit(context: Context, changes: Changes, photo: Photo, edit: Edit, painter: Painter, isCopy: Boolean): SaveResult = trying {
     if (edit.isOnlyTurned && photo.canTurn()) saveTurned(changes, photo, edit, isCopy) else savePixels(context, changes, photo, edit, painter, isCopy)
+}
+
+// For another app, in the folder of the shared copies. isClean: without date, camera and place. No file when it didn't work.
+suspend fun editedCopy(context: Context, changes: Changes, photo: Photo, edit: Edit, painter: Painter, isClean: Boolean): Pair<SaveResult, File?> {
+    val folder = File(context.cacheDir, "share/${System.nanoTime()}")
+    val mime = outputMime(photo.mime)
+    val file = File(folder, "${safeName(photo.name.substringBeforeLast('.'), "photo")}_edited.${formatOf(mime).second}")
+    val result = trying {
+        withContext(Dispatchers.IO) {
+            removeOldCopies(context)
+            folder.mkdirs()
+        }
+        draw(context, photo, edit, painter, mime, file)
+        if (!isClean) withContext(Dispatchers.IO) { keepDetails(changes, photo, file) }
+        SaveResult.SAVED
+    }
+    if (result == SaveResult.SAVED) return result to file
+    withContext(Dispatchers.IO) { folder.deleteRecursively() }
+    return result to null
+}
+
+private suspend fun draw(context: Context, photo: Photo, edit: Edit, painter: Painter, mime: String, target: File) = withContext(Dispatchers.Default) {
+    val source = readSource(context, photo.uri, photo.mime)
+    val image = render(source, edit, painter)
+    target.outputStream().use { compress(image, mime, it) }
+}
+
+private suspend fun trying(work: suspend () -> SaveResult): SaveResult = try {
+    work()
 } catch (e: IOException) {
     Log.w("Gallery", "Saving failed", e)
     SaveResult.FAILED
@@ -113,11 +142,7 @@ private suspend fun savePixels(context: Context, changes: Changes, photo: Photo,
     // One of its own: another photo may be saved at the same time
     val result = File.createTempFile("result", null, folder)
     try {
-        withContext(Dispatchers.Default) {
-            val source = readSource(context, photo.uri, photo.mime)
-            val image = render(source, edit, painter)
-            result.outputStream().use { compress(image, mime, it) }
-        }
+        draw(context, photo, edit, painter, mime, result)
         if (isCopy) {
             val uri = withContext(Dispatchers.IO) {
                 keepDetails(changes, photo, result)

@@ -1,12 +1,11 @@
 ## New in VERSION
 
-Two fixes for photos that have no date inside, such as screenshots:
+1. **Share from the editor without saving.** Crop a screenshot or hide a number, then tap the share icon at the top. No extra file stays in your folders. The place, camera and date go along, unless "Always share without details" is on.
+2. **Compare photos.** Choose two or more, then "Compare" in the menu. Two are shown at once: zoom or move one, and the other does the same. "Similar photos" has a button for it too. With more than two, "Next" shows another one.
+3. **New app icon**: mountains and the sun.
 
-1. **Copies stay on their day.** Before, a copy showed up under today.
-2. **Turned, edited and smaller photos stay on their day.** Before, they moved to today.
+Also in here, new since 0.1.52: copied, turned, edited and smaller photos that have no date inside, such as screenshots, stay on their day.
 
-When you remove the place or all details from such a photo, it still moves to today: Gallery adds nothing to a photo you want clean.
-
-Changing dates, renaming, moving, the bin and editing are now also tested on Android 11 and Android 17 before each release.
+Nothing leaves your phone by itself: Gallery still can't go online.
 
 For Android 11 and up, phones with arm64. Installs over the version before.

@@ -37,8 +37,8 @@ The real app with drawn photos.
   stopped. If Android closes the app while it changes a photo, the photo is put back at the next start.
 - **Folders**: rename and move whole folders, new folders inside others, the last used ones first, only the favorites of a folder, folders with a `.nomedia` file,
   folders inside folders if you want them.
-- **Edit**: crop, straighten, turn, mirror, resize, colors, sharpen, dark edges, filters, large blocks over faces or numbers, drawing with zoom, text and emoji, with undo without limit.
-- **Tidy up**: duplicates, similar photos, the largest files, a month gone through photo by photo.
+- **Edit**: crop, straighten, turn, mirror, resize, colors, sharpen, dark edges, filters, large blocks over faces or numbers, drawing with zoom, text and emoji, with undo without limit. Share the result without saving it.
+- **Tidy up**: duplicates, similar photos, two photos next to each other with the same zoom, the largest files, a month gone through photo by photo.
 - **Private**: app lock, hidden folders with a lock of their own, sharing without location and camera (always, if you want), removing them from photos and videos.
 - **More**: a backup file for tags and settings, repeating videos, long videos that go on where you stopped, collages, cutting videos, saving a picture of a video, smaller JPEGs, slideshow, print, widget, shortcuts.
 

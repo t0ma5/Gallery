@@ -189,7 +189,7 @@ data class Look(val zoom: Float = 1f, val x: Float = 0.5f, val y: Float = 0.5f) 
 
 private const val MOST_ZOOM = 8f
 
-private fun middleWithin(middle: Float, length: Float, area: Float): Float {
+fun middleWithin(middle: Float, length: Float, area: Float): Float {
     if (length <= area) return 0.5f
     val half = area / 2 / length
     return middle.coerceIn(half, 1 - half)
@@ -197,7 +197,8 @@ private fun middleWithin(middle: Float, length: Float, area: Float): Float {
 
 // isOurs = false: it came from another app and can only be saved as a copy
 @Composable
-fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, onClose: () -> Unit) {
+fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, actions: PhotoActions, onClose: () -> Unit) {
+    val messages = actions.messages
     val context = LocalContext.current
     val state = remember(photo.id) { EditorState() }
     val painter = remember { Painter(ResourcesCompat.getFont(context, R.font.montserrat_semibold)) }
@@ -211,7 +212,9 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
     var askLeave by remember { mutableStateOf(false) }
     var askSize by remember { mutableStateOf(false) }
     var askText by remember { mutableStateOf(false) }
+    // Or making a copy to share
     var isSaving by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
     val edit = state.edit
     val source by produceState<Source?>(null, photo.uri) {
@@ -281,8 +284,16 @@ fun Editor(app: GalleryApp, photo: Photo, isOurs: Boolean, messages: Messages, o
                 state.redo()
             }, enabled = state.canRedo && !isSaving)
             if (isSaving) {
-                Caps(stringResource(R.string.saving), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Caps(stringResource(if (isSharing) R.string.preparing_share else R.string.saving), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (edit != Edit()) {
+                IconAction(R.drawable.ic_share, stringResource(R.string.share), {
+                    isSaving = true
+                    isSharing = true
+                    actions.shareEdit(photo, edit, painter) {
+                        isSaving = false
+                        isSharing = false
+                    }
+                })
                 MenuAction(R.drawable.ic_check, stringResource(R.string.save)) {
                     listOfNotNull(
                         Choice(R.string.save_copy) { save(true) },

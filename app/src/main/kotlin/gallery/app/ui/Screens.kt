@@ -120,7 +120,7 @@ fun GalleryScreens(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().quietIf(actions.open != null || actions.tool != null)) {
                 when {
-                    single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, messages, onClose)
+                    single != null && toEdit -> Editor(app, single, isOurs = app.library.photos.orEmpty().any { it.id == single.id }, actions, onClose)
                     single != null -> Outside(app, single, actions, onClose)
                     app.library.access == Access.NONE -> AskAccess(app.library)
                     // Another app that wants a photo has no use for it
@@ -144,9 +144,10 @@ fun GalleryScreens(
                 // Touches where the page has nothing must not reach what is under it
                 Box(Modifier.fillMaxSize().pointerInput(Unit) { }) {
                     when (open) {
-                        is Open.Edit -> Editor(app, open.photo, isOurs = true, messages, close)
+                        is Open.Edit -> Editor(app, open.photo, isOurs = true, actions, close)
                         is Open.Trim -> TrimScreen(app, open.video, messages, close)
                         is Open.Panorama -> PanoramaScreen(open.photo, close)
+                        is Open.Compare -> CompareScreen(app, actions, open.ids, close)
                         Open.Duplicates -> DuplicatesScreen(app, actions, close)
                         Open.Settings -> SettingsPage(app, actions, close)
                     }
@@ -508,6 +509,7 @@ private fun ChosenRow(
                     }.takeIf { chosen.size == 1 },
                     Choice(R.string.rotate) { actions.turn(chosen) }.takeIf { chosen.none { it.isVideo } },
                     Choice(R.string.tags) { actions.ask = Ask.Tag(chosen) },
+                    Choice(R.string.compare) { actions.open = Open.Compare(chosen.map { it.id }) }.takeIf { chosen.size > 1 && chosen.none { it.isVideo } },
                     Choice(R.string.collage) { actions.ask = Ask.Collage(chosen) }.takeIf { chosen.size in 2..4 && chosen.none { it.isVideo } },
                     if (actions.sharesClean) {
                         Choice(R.string.share_whole, divider = true) { actions.shareWhole(chosen) }

@@ -58,13 +58,16 @@ import gallery.app.GalleryApp
 import gallery.app.R
 import gallery.app.data.Clip
 import gallery.app.data.Done
+import gallery.app.data.Edit
 import gallery.app.data.FileJob
 import gallery.app.data.Folder
 import gallery.app.data.FolderResult
 import gallery.app.data.JpegOptim
 import gallery.app.data.OldDate
+import gallery.app.data.Painter
 import gallery.app.data.Photo
 import gallery.app.data.Place
+import gallery.app.data.SaveResult
 import gallery.app.data.canCleanVideo
 import gallery.app.data.canLoseEverything
 import gallery.app.data.canLoseLocation
@@ -72,9 +75,11 @@ import gallery.app.data.canSetDate
 import gallery.app.data.canTurn
 import gallery.app.data.cleanCopy
 import gallery.app.data.coversWithFolderMoved
+import gallery.app.data.editedCopy
 import gallery.app.data.folderKey
 import gallery.app.data.load
 import gallery.app.data.numberedNames
+import gallery.app.data.outputMime
 import gallery.app.data.readBackup
 import gallery.app.data.readSource
 import gallery.app.data.removeLocation
@@ -147,6 +152,7 @@ sealed interface Open {
     class Edit(val photo: Photo) : Open
     class Trim(val video: Photo) : Open
     class Panorama(val photo: Photo) : Open
+    class Compare(val ids: List<Long>) : Open
     data object Duplicates : Open
     data object Settings : Open
 }
@@ -327,6 +333,17 @@ class PhotoActions(private val app: GalleryApp, private val context: Context, va
         intent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = clipOf(uris)
         start(Intent.createChooser(intent, null))
+    }
+
+    // As it is in the editor now. Nothing is saved, the copy goes away by itself.
+    fun shareEdit(photo: Photo, edit: Edit, painter: Painter, onDone: () -> Unit) = work {
+        val (result, file) = editedCopy(app, changes, photo, edit, painter, sharesClean)
+        onDone()
+        if (file != null) {
+            send(listOf(FileProvider.getUriForFile(context, "${context.packageName}.files", file)), listOf(outputMime(photo.mime)))
+        } else {
+            messages.show(text(if (result == SaveResult.TOO_BIG) R.string.too_big else R.string.not_shared))
+        }
     }
 
     private var isSharing = false

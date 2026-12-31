@@ -4,6 +4,7 @@ package gallery.app.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -74,11 +76,16 @@ fun SimilarScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
                     LazyColumn(Modifier.page().navigationBarsPadding(), list, PaddingValues(bottom = 32.dp)) {
                         for (group in left) {
                             item(key = "line-${group[0].id}") { HorizontalDivider(Modifier.padding(horizontal = SidePadding, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant) }
+                            item(key = "compare-${group[0].id}") {
+                                Box(Modifier.fillMaxWidth().padding(horizontal = SidePadding, vertical = 8.dp), Alignment.CenterEnd) {
+                                    LineButton(stringResource(R.string.compare), { actions.open = Open.Compare(group.map { it.id }) })
+                                }
+                            }
                             items(group, { it.id }) { photo ->
                                 val isChosen = photo.id in chosen
                                 // One of each always stays
                                 val canChoose = isChosen || group.count { it.id !in chosen } > 1
-                                FileRow(photo, noteOf(photo), isChosen, canChoose, {
+                                FileRow(photo, sizeAndPlace(photo), isChosen, canChoose, {
                                     openGroup = group.map { it.id }
                                     openId = photo.id
                                 }) { chosen = if (isChosen) chosen - photo.id else chosen + photo.id }
@@ -101,7 +108,7 @@ fun SimilarScreen(app: GalleryApp, actions: PhotoActions, onClose: () -> Unit) {
 }
 
 // What tells them apart
-private fun noteOf(photo: Photo) = listOfNotNull(
+fun sizeAndPlace(photo: Photo) = listOfNotNull(
     if (photo.width > 0 && photo.height > 0) "${photo.width} × ${photo.height}" else null,
     sizeName(photo.size),
     photo.path.trimEnd('/'),
